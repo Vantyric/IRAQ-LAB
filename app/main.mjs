@@ -102,6 +102,16 @@ function home() {
       el('div',{},el('h2',{},lang('المختبرات العلمية','Science and engineering labs')),
         el('p',{},lang('اختر تخصصك أو اعثر على تجربة مباشرة.','Choose a discipline or find an experiment.'))),finder.node),
       list,count,el('div',{class:'actions'},link('#labs',lang('عرض المختبرات كلها','View all labs'),'button ghost','arrow')))),
+    el('section',{class:'band omega-home'},el('div',{class:'wrap'},
+      el('div',{class:'section-head'},el('div',{},el('h2',{},lang('منصات العمل العلمي','Science workbenches')),
+        el('p',{},lang('ركّب الأدوات، سجّل قياساتك، واربط النماذج.','Set up instruments, record measurements and connect models.')))),
+      el('div',{class:'grid'},[
+        ['#practicals','مختبرات إجرائية','Practical workbenches','orbit'],
+        ['#tools/circuit-studio','استوديو الدوائر','Circuit Studio','bolt'],
+        ['#studio/graph','استوديو العُقد','Graph Studio','nodes'],
+        ['#assistant','المساعد العلمي','Science assistant','book']
+      ].map(([url,ar,en,symbol])=>el('a',{class:'card experiment-card',href:url},
+        el('span',{class:'mark'},icon(symbol)),el('h3',{},lang(ar,en)),el('div',{class:'card-footer'},icon('arrow','arrow'))))))),
     el('section',{class:'band tint'},el('div',{class:'wrap'},el('div',{class:'section-head'},
       el('div',{},el('h2',{},lang('تجارب للبدء','Experiments to start with')),
         el('p',{},lang('ابدأ بتجربة، غيّر أحد المتغيرات، ثم احفظ القراءة في سجلك.','Run an experiment, vary an input and save a reading to your lab journal.')))),
@@ -124,7 +134,7 @@ function labsPage(initial='') {
   finder.input.value=initial;render(initial);level.addEventListener('change',()=>render(finder.input.value));
   return el('div',{class:'wrap page'},heading(lang('المختبرات العلمية','Scientific laboratories'),
     lang('استكشف '+labs.length+' تخصصاً أو ابحث باسم التجربة أو معادلتها.','Browse '+labs.length+' disciplines or search by experiment or equation.')),
-    el('div',{class:'filterbar'},finder.node,level),output,collection);
+    el('div',{class:'filterbar'},finder.node,level,link('#practicals',lang('مختبرات إجرائية','Practical workbenches'),'button small','orbit')),output,collection);
 }
 function labPage(lab) {
   return el('div',{class:'wrap page'},link('#labs',lang('المختبرات','Labs'),'back','arrow'),heading(label(lab.title),label(lab.domain)),
@@ -174,7 +184,15 @@ async function route(moveFocus=true) {
       const model=modelById.get(id)||(custom&&customModel(custom));
       if(model)view=(await import('./experiment.mjs')).experiment(model,ctx);
     } else if(page==='library')view=library();
+    else if(page==='assistant')view=(await import('./omega/assistant-view.mjs')).assistantView();
+    else if(page==='assessment')view=(await import('./omega/assessment-view.mjs')).assessment(ctx);
+    else if(page==='practical'||page==='practicals'){
+      const workbench=await import('./omega/procedure-view.mjs');
+      view=page==='practical'?workbench.procedure(id,ctx):workbench.practicalIndex();
+    }
+    else if(page==='studio'&&id==='graph')view=(await import('./omega/graph-view.mjs')).graphStudio(ctx);
     else if(page==='studio')view=(await import('./studio.mjs')).studio(ctx,id);
+    else if(page==='tools'&&id==='circuit-studio')view=(await import('./omega/circuit-view.mjs')).circuitStudio(ctx);
     else if(page==='tools')view=(await import('./tools.mjs')).tools(id);
     else if(['journal','report','settings'].includes(page)) view=(await import('./journal.mjs'))[page](ctx,id);
     else if(page==='school')view=await (await import('./school.mjs')).school();

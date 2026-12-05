@@ -1,3 +1,4 @@
+import {procedures} from './omega/procedures.mjs';
 import {run,defaults,samples,format} from './engine.mjs';
 import {labs} from './catalog/labs.mjs';
 import {levelLabels} from './catalog/levels.mjs';
@@ -15,6 +16,7 @@ const trends={
   missing:['المدخلات الحالية لا تعطي نقاطاً كافية.','The current inputs yield too few valid points.']
 };
 export function experiment(model,ctx) {
+  const practical=Object.entries(procedures).find(([,item])=>item.model===model.id)?.[0];
   const group=labs.find(item=>item.id===model.group);
   const values=defaults(model);
   const first=model.fields[0];
@@ -127,7 +129,8 @@ export function experiment(model,ctx) {
   const title=el('div',{class:'section-head'},heading(label(model.title),(locale==='ar'?model.title.en:model.title.ar)+' · '+lang(...levelLabels[model.level])),favorite);
   return el('div',{class:'wrap page'},
     link(group?'#lab/'+group.id:'#studio',group?label(group.title):lang('الاستوديو','Studio'),'back','arrow'),
-    title,el('div',{class:'workspace'},
+    title,practical?el('div',{class:'filterbar'},link('#practical/'+practical,lang('افتح منصة القياس','Open measurement bench'),'button secondary','play')):null,
+    el('div',{class:'workspace'},
       el('aside',{class:'work-side'},panel(
         el('div',{class:'card-head'},el('h2',{},lang('متغيرات التجربة','Experiment inputs'))),
         controls.map(item=>item.node),

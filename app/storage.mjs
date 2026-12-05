@@ -1,5 +1,7 @@
 import {modelById} from './catalog/index.mjs';
 import {compile,run} from './engine.mjs';
+import {verifySchematic} from './omega/schematic.mjs';
+import {verifyGraph} from './omega/science-graph.mjs';
 
 export const storageKey = 'iraq-lab:v1';
 export const maxImportBytes = 4_000_000;
@@ -8,7 +10,7 @@ const record = value => value && typeof value === 'object' && !Array.isArray(val
 const clean = (value,length) => typeof value === 'string' ? value.trim().slice(0,length) : '';
 const validDate = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value));
 export const makeId = () => globalThis.crypto.randomUUID();
-export const initial = () => ({version:1, locale:'ar', favorites:[], journal:[], reports:[], projects:[], notes:'', reduced:false, assessments:{}});
+export const initial = () => ({version:1, locale:'ar', favorites:[], journal:[], reports:[], projects:[], notes:'', reduced:false, assessments:{}, circuits:[], graphs:[]});
 
 export function customModel(value) {
   if (!record(value) || !/^custom-[a-z0-9-]{1,70}$/.test(value.id)) throw new Error('Invalid custom ID.');
@@ -44,6 +46,22 @@ export function checkBackup(data) {
   output.locale = data.locale === 'en' ? 'en' : 'ar';
   output.reduced = data.reduced === true;
   output.notes = clean(data.notes,12000);
+  if(data.circuits!==undefined){
+    if(!Array.isArray(data.circuits)||data.circuits.length>40)throw new Error('Invalid schematics.');
+    output.circuits=data.circuits.map(verifySchematic);
+    if(new Set(output.circuits.map(c=>c.id)).size!==output.circuits.length)throw new Error('Duplicate schematic.');
+  }
+  if(data.graphs!==undefined){
+    if(!Array.isArray(data.graphs)||data.graphs.length>25)throw new Error('Invalid graph collection.');
+    output.graphs=data.graphs.map(row=>{
+      const graph=verifyGraph(row?.graph);
+      if(!Array.isArray(row.versions)||row.versions.length>6)throw new Error('Invalid graph versions.');
+      const versions=row.versions.map(verifyGraph);
+      if(versions.some(version=>version.id!==graph.id))throw new Error('Invalid graph lineage.');
+      return {graph,versions};
+    });
+    if(new Set(output.graphs.map(x=>x.graph.id)).size!==output.graphs.length)throw new Error('Duplicate graph.');
+  }
   if(data.assessments!==undefined){
     if(!record(data.assessments)||Object.keys(data.assessments).length>modelById.size)throw new Error('Invalid assessment history.');
     for(const [key,result] of Object.entries(data.assessments)){

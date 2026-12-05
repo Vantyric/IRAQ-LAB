@@ -89,7 +89,7 @@ export function createSchool(folder=process.env.IRAQ_LAB_DB_DIR??'local-data'){
     catch(error){db.exec('ROLLBACK');throw error;}
   };
   const digest=value=>scryptSync(value,'iraq-lab session token v1',32,{N:1024}).toString('hex');
-  const flag=(value,max=SHIFTS)=>cookieName+'='+value+'; Path=/api; HttpOnly; SameSite=Strict; Max-Age='+max;
+  const flag=(value,max=SHIFTS,secure=false)=>cookieName+'='+value+'; Path=/api; HttpOnly; SameSite=Strict; Max-Age='+max+(secure?'; Secure':'');
   const audit=(user,action,target)=>change('INSERT INTO audit(actor,action,target,at) VALUES(?,?,?,?)',user.id,action,target,now());
   const role=(user,...allowed)=>{if(!allowed.includes(user.role))throw fail(403,'forbidden');};
   const ownedClass=(user,key)=>get('SELECT id FROM classes WHERE id=? AND teacher_id=?',key,user.id);
@@ -181,7 +181,8 @@ export function createSchool(folder=process.env.IRAQ_LAB_DB_DIR??'local-data'){
       if(req.method!=='GET'&&req.method!=='POST')throw fail(405,'method');
       const method=req.method;
       const key=path.slice('/api/'.length);
-      if(method==='POST'&&(req.headers.origin!=='http://'+req.headers.host||
+      const secure=req.socket?.encrypted===true;
+      if(method==='POST'&&(req.headers.origin!==(secure?'https://':'http://')+req.headers.host||
           (req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')))throw fail(403,'origin');
       const body=method==='POST'?await json(req):null;
       const raw=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);
@@ -201,13 +202,13 @@ export function createSchool(folder=process.env.IRAQ_LAB_DB_DIR??'local-data'){
           change('DELETE FROM sessions WHERE expiry<=? OR digest=?',now(),hashed);
           change('INSERT INTO sessions(digest,user_id,expiry) VALUES(?,?,?)',digest(value),row.id,now()+SHIFTS);
         });
-        res.setHeader('Set-Cookie',flag(value));return send(200,{ok:true});
+        res.setHeader('Set-Cookie',flag(value,SHIFTS,secure));return send(200,{ok:true});
       }
       const user=hashed?get('SELECT u.id,u.name,u.role FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.digest=? AND s.expiry>? AND u.active=1',hashed,now()):null;
       if(!user)throw fail(401,'login_required');
       if(key==='logout'&&method==='POST'){
         change('DELETE FROM sessions WHERE digest=?',hashed);
-        res.setHeader('Set-Cookie',flag('',0));return send(200,{ok:true});
+        res.setHeader('Set-Cookie',flag('',0,secure));return send(200,{ok:true});
       }
       if(key==='dashboard'&&method==='GET')return send(200,snapshot(user));
       if(method==='POST'){transaction(()=>mutate(key,user,body));return send(200,{ok:true});}

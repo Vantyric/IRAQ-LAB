@@ -30,3 +30,10 @@ export const statistics = lab('statistics','الإحصاء وعلوم البيا
 export const industrial = lab('industrial','الهندسة الصناعية وبحوث العمليات','Industrial engineering and operations research','nodes','coral',['المخزون والطوابير والإنتاج','Inventory, queues and production'],'https://ocw.mit.edu/courses/15-053-optimization-methods-in-management-science-spring-2013/');
 
 export const labs = [physics,chemistry,electrical,electronics,math,mechanical,civil,computer,cyber,ai,biology,astronomy,robotics,environment,materials,communications,networks,software,control,mechatronics,geology,weather,renewable,statistics,industrial];
+
+export const optics=lab('optics','البصريات','Optics','sun','gold',['العدسات والانكسار والحيود','Lenses, refraction and diffraction'],'https://openstax.org/details/books/university-physics-volume-3');
+export const acoustics=lab('acoustics','الصوت والاهتزاز','Acoustics and vibration','wave','mint',['الأمواج الصوتية والرنين','Sound waves and resonance'],p+'1');
+export const thermal=lab('thermal','الديناميكا الحرارية','Thermodynamics','sun','coral',['تحوّلات الغاز وانتقال الطاقة','Gas processes and energy transfer'],p+'2');
+export const fluids=lab('fluids','ميكانيكا الموائع','Fluid mechanics','wave','lavender',['الجريان والضغط وقوى الطفو','Flow, pressure and buoyancy'],p+'1');
+export const numerical=lab('numerical','الطرق العددية','Numerical methods','function','mint',['تقريب الحلول وتحليل الخطأ','Solution approximation and error'],'https://fncbook.com/');
+labs.push(optics,acoustics,thermal,fluids,numerical);

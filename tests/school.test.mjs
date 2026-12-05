@@ -94,3 +94,40 @@ test('SQLite classroom roles, enrollment, submissions, grading, origin checks an
     await rm(folder,{recursive:true,force:true});
   }
 });
+
+test('institution instances use independent SQLite sessions and Secure HTTPS cookies',async()=>{
+  const a=await mkdtemp(join(tmpdir(),'iraq-lab-school-a-'));
+  const b=await mkdtemp(join(tmpdir(),'iraq-lab-school-b-'));
+  const service=[];
+  const leftKey=pw(),rightKey=pw();
+  try{
+    process.env.IRAQ_LAB_ADMIN_PASSWORD=leftKey;
+    service.push(createSchool(a));
+    process.env.IRAQ_LAB_ADMIN_PASSWORD=rightKey;
+    service.push(createSchool(b));
+    const host='classroom.local:8443';
+    async function https(handler,key,data,cookie){
+      const req=Readable.from(data?[Buffer.from(JSON.stringify(data))]:[]);
+      req.method=data?'POST':'GET';
+      req.headers={host,origin:'https://'+host,'content-type':'application/json',cookie};
+      Object.defineProperty(req,'socket',{value:{encrypted:true}});
+      const result={};
+      const res={setHeader(name,value){result[name]=value;},writeHead(code){result.code=code;return this;},end(body){result.body=JSON.parse(body);}};
+      await handler(req,res,'/api/'+key);return result;
+    }
+    const left=await https(service[0],'login',{name:'admin',password:leftKey});
+    assert.equal(left.code,200);
+    assert.match(left['Set-Cookie'],/; Secure$/);
+    const cookie=left['Set-Cookie'].split(';')[0];
+    assert.equal((await https(service[0],'departments',{title:'Institution A'},cookie)).code,200);
+    assert.equal((await https(service[1],'dashboard',null,cookie)).code,401);
+    assert.equal((await https(service[1],'login',{name:'admin',password:leftKey})).code,401);
+    const right=await https(service[1],'login',{name:'admin',password:rightKey});
+    assert.equal((await https(service[1],'dashboard',null,right['Set-Cookie'].split(';')[0])).body.departments.length,0);
+    assert.equal((await https(service[0],'dashboard',null,cookie)).body.departments.length,1);
+  }finally{
+    for(const item of service)item.close();
+    delete process.env.IRAQ_LAB_ADMIN_PASSWORD;
+    await Promise.all([a,b].map(path=>rm(path,{recursive:true,force:true})));
+  }
+});

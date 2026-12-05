@@ -121,6 +121,7 @@ export function studio(ctx,id){
     link('#exp/'+project.id,lang(project.ar,project.en),'back'),
     link('#studio/'+project.id,lang('تعديل','Edit'),'button small')))):empty(lang('تجاربك المخصصة تظهر هنا بعد الحفظ.','Your saved experiments will appear here.'));
   return el('div',{class:'wrap page'},heading('IRAQ LAB Studio',lang('ابنِ نموذجاً بمعادلة ومتغيرات قابلة للتعديل.','Build a model using an equation and adjustable variables.')),
+    el('div',{class:'filterbar'},link('#studio/graph',lang('افتح استوديو العُقد','Open Graph Studio'),'button secondary','nodes')),
     el('div',{class:'workspace'},el('aside',{class:'work-side'},panel(el('h2',{},lang('القوالب والتجارب المحفوظة','Templates and saved experiments')),
       el('div',{class:'actions'},Object.values(templates).map(template=>button(lang(template.ar,template.en),
         ()=>setDraft({...structuredClone(template),id:makeCustomId()}),'small'))),

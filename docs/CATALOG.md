@@ -1,6 +1,6 @@
 # سجل التجارب العلمية
 
-25 مختبراً و150 تجربة. القيم المرجعية عند الضبط الأصلي.
+30 مختبراً و180 تجربة. القيم المرجعية عند الضبط الأصلي.
 
 ## الفيزياء / Physics
 
@@ -56,6 +56,15 @@
 - الناتج المرجعي / Reference — `6 m/s`
 - `v = 8 m/s [-30, 30]` · `m = 3 kg [0.1, 100]` · `b = 1 kg [0.1, 40]`
 - يلتصق الجسمان بعد التصادم، والجسم الثاني ساكن قبل التصادم. Bodies stick after impact. The second body starts at rest.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+### ارتداد هدف في تصادم مرن / Elastic head-on target velocity
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `2*m*v/(m+b)`
+- الناتج المرجعي / Reference — `4 m/s`
+- `v = 6 m/s [0.1, 50]` · `m = 2 kg [0.1, 20]` · `b = 4 kg [0.1, 20]`
+- تصادم مرن بعد واحد، الجسم الثاني يبدأ من السكون. One-dimensional elastic collision with the target initially at rest.
 - [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
 
 ## الكيمياء / Chemistry
@@ -114,6 +123,15 @@
 - الكتل الذرية التقريبية للهيدروجين والأكسجين وفق الوفرة النظيرية المعتادة. Uses conventional rounded atomic weights for hydrogen and oxygen.
 - [المصدر / Source](https://openstax.org/details/books/chemistry-2e)
 
+### الضغط الجزئي لغاز مثالي / Ideal gas partial pressure
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `x*p`
+- الناتج المرجعي / Reference — `30 kPa`
+- `x = 0.25 [0, 1]` · `p = 120 kPa [1, 300]`
+- مزيج غازات مثالية في حجم وحرارة مشتركين. Ideal gas mixture at a common volume and temperature.
+- [المصدر / Source](https://openstax.org/details/books/chemistry-2e)
+
 ## الهندسة الكهربائية / Electrical engineering
 
 ### قانون أوم / Ohm’s law
@@ -169,6 +187,15 @@
 - `t = 1 s [0, 60]` · `v = 12 V [0, 48]` · `r = 6 Ω [1, 20]` · `l = 6 H [0.01, 15]`
 - مصدر خطوة، تيار ابتدائي صفر ومحاثة خطية. Step source, zero initial current and linear inductance.
 - [المصدر / Source](https://openstax.org/details/books/university-physics-volume-2)
+
+### تردد رنين دائرة RLC / Series RLC resonance
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `1/(2*pi*sqrt(ind*cap*1e-9))`
+- الناتج المرجعي / Reference — `159.1549430919 Hz`
+- `ind = 100 mH [1, 1000]` · `cap = 10 µF [0.1, 1000]`
+- تساوي مفاعلة المحث والمكثف في دائرة RLC خطية على التوالي. Inductive and capacitive reactance cancel in a linear series RLC network.
+- [المصدر / Source](https://openstax.org/books/university-physics-volume-2/pages/15-5-resonance-in-an-ac-circuit)
 
 ## الإلكترونيات / Electronics
 
@@ -337,6 +364,15 @@
 - `hot = 600 K [301, 1000]` · `cold = 300 K [200, 300]`
 - حد الكفاءة لمحرك عكوس يعمل بين خزانين بدرجات مطلقة. Efficiency bound for a reversible engine between two reservoirs at absolute temperatures.
 - [المصدر / Source](https://openstax.org/details/books/university-physics-volume-2)
+
+### طاقة دوران دولاب موازنة / Flywheel rotational energy
+
+- المستوى / Level — متقدم / Advanced
+- المعادلة / Formula — `j*w^2/2`
+- الناتج المرجعي / Reference — `400 J`
+- `w = 20 rad/s [0, 200]` · `j = 2 kg·m² [0.01, 20]`
+- جسم صلب يدور حول محور ثابت. Rigid body rotates around a fixed axis.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
 
 ## الهندسة المدنية / Civil engineering
 
@@ -673,6 +709,15 @@
 - `h = 0 km [0, 50000]`
 - أرض كروية ساكنة ولا دفع بعد الإطلاق. نهمل الجو والأجرام الأخرى. Stationary spherical Earth and no thrust after launch. Ignores atmosphere and other bodies.
 - [المصدر / Source](https://openstax.org/details/books/astronomy-2e)
+
+### سرعة الحضيض المداري / Perihelion velocity
+
+- المستوى / Level — متقدم / Advanced
+- المعادلة / Formula — `2*pi*sqrt((1+e0)/(a*(1-e0)))`
+- الناتج المرجعي / Reference — `12.5663706144 au/y`
+- `e0 = 0.6 [0, 0.75]` · `a = 1 au [0.5, 3]`
+- مدار حول كتلة الشمس في تقريب جسمين مع سنة ووحدة فلكية معياريتين. Two-body orbit around one solar mass in normalized astronomical units and years.
+- [المصدر / Source](https://science.nasa.gov/solar-system/orbits-and-keplers-laws/)
 
 ## الروبوتات / Robotics
 
@@ -1401,4 +1446,239 @@
 - `busy = 360 min [0, 480]` · `room = 480 min [480, 960]`
 - حصة الانشغال ضمن الفترة المتاحة. لا تقيّم جودة الإنتاج. Busy share of the available interval. Does not assess output quality.
 - [المصدر / Source](https://ocw.mit.edu/courses/15-053-optimization-methods-in-management-science-spring-2013/)
+
+## البصريات / Optics
+
+### تصوير العدسة الرقيقة / Thin-lens image formation
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `f*d/(d-f)`
+- الناتج المرجعي / Reference — `15 cm`
+- `d = 30 cm [20, 58]` · `f = 10 cm [5, 16]`
+- عدسة محدبة رقيقة وشعاع قريب من المحور. المسافة الموجبة صورة حقيقية. Thin converging lens, paraxial rays. Positive distance denotes a real image.
+- [المصدر / Source](https://openstax.org/books/university-physics-volume-3/pages/2-4-thin-lenses)
+
+### زاوية الانعكاس الكلي / Critical angle of total internal reflection
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `asin(n2/n1)*180/pi`
+- الناتج المرجعي / Reference — `41.8103148958 °`
+- `n1 = 1.5 [1.4, 2.6]` · `n2 = 1 [1, 1.33]`
+- وسطان عازلان شفافان ومعامل السقوط أكبر من معامل الوسط الثاني. Transparent dielectrics with incident index greater than transmitted index.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-3)
+
+### موضع أول عتمة في حيود الشق / First single-slit diffraction minimum
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `asin(lambda/(1000*a))*180/pi`
+- الناتج المرجعي / Reference — `5.7391704773 °`
+- `lambda = 500 nm [380, 780]` · `a = 5 µm [2, 100]`
+- حيود فراونهوفر لشق منتظم مع إضاءة أحادية اللون. Fraunhofer diffraction through a uniformly illuminated slit.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-3)
+
+### زاوية بروستر / Brewster polarization angle
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `atan(n2/n1)*180/pi`
+- الناتج المرجعي / Reference — `56.309932474 °`
+- `n2 = 1.5 [1.1, 2.6]` · `n1 = 1 [1, 2]`
+- واجهة عوازل مثالية وغير ممتصة. الزاوية من العمود على السطح. Ideal non-absorbing dielectric interface. Angle is from the surface normal.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-3)
+
+### تباعد أهداب الشقين / Double-slit fringe spacing
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `l*lambda/(1000*d)`
+- الناتج المرجعي / Reference — `3 mm`
+- `l = 2 m [0.1, 100]` · `lambda = 600 nm [380, 780]` · `d = 0.4 mm [0.1, 5]`
+- تقريب الزوايا الصغيرة قرب مركز أهداب مصدر مترابط أحادي اللون. Small-angle approximation near the centre of a coherent monochromatic pattern.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-3)
+
+## الصوت والاهتزاز / Acoustics and vibration
+
+### تردد الخفقان الصوتي / Acoustic beat frequency
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `abs(f1-f2)`
+- الناتج المرجعي / Reference — `4 Hz`
+- `f1 = 440 Hz [20, 4000]` · `f2 = 444 Hz [20, 4000]`
+- نغمتان متقاربتان وثابتتان. الناتج عدد تغيرات الغلاف في الثانية. Two nearby steady tones. Output counts envelope beats per second.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+### رنين أنبوب مغلق من طرف / Closed-open pipe resonance
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `343*(2*n-1)/(4*l)`
+- الناتج المرجعي / Reference — `514.5 Hz`
+- `l = 0.5 m [0.1, 100]` · `n = 2 [1, 7]`
+- طرف عقدة وطرف بطن لموضع الهواء. نهمل تصحيح النهاية. Displacement node and antinode at opposite ends. End correction is omitted.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+### نسبة الشدة بالديسيبل / Sound intensity ratio in decibels
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `10*log(r)`
+- الناتج المرجعي / Reference — `20 dB`
+- `r = 100 × [0.01, 10000]`
+- نسبة شدتَي طاقة، وفق تعريف الديسيبل. Ratio of acoustic power intensities, using the decibel definition.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+### تأثير دوبلر لمصدر مقترب / Doppler shift of approaching source
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `343*f0/(343-v)`
+- الناتج المرجعي / Reference — `530.959752322 Hz`
+- `v = 20 m/s [0.1, 50]` · `f0 = 500 Hz [20, 4000]`
+- مصدر دون سرعة الصوت ومراقب ثابت في هواء ساكن. Subsonic source and stationary observer in still air.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+### تردد اهتزاز مخمّد / Damped natural frequency
+
+- المستوى / Level — متقدم / Advanced
+- المعادلة / Formula — `sqrt(k/m-(b/(2*m))^2)/(2*pi)`
+- الناتج المرجعي / Reference — `0.7917858442 Hz`
+- `b = 1 N·s/m [0, 2]` · `k = 25 N/m [5, 100]` · `m = 1 kg [0.25, 5]`
+- نظام خطي أحادي المحور. نطاق المعلمات يبقيه تحت التخميد الحرج. Linear one-axis oscillator, underdamped within this parameter range.
+- [المصدر / Source](https://openstax.org/books/university-physics-volume-1/pages/15-5-damped-oscillations)
+
+## الديناميكا الحرارية / Thermodynamics
+
+### شغل تمدد متساوي الحرارة / Isothermal expansion work
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `n*8.314462618*temp*ln(r)`
+- الناتج المرجعي / Reference — `1728.94389646 J`
+- `r = 2 × [1, 12]` · `temp = 300 K [250, 900]` · `n = 1 mol [0.1, 10]`
+- غاز مثالي في تمدد شبه ساكن. الإشارة موجبة للشغل المبذول من الغاز. Ideal gas with quasi-static expansion. Positive work is done by the gas.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-2)
+
+### حرارة التمدد الأديباتي / Adiabatic expansion temperature
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `temp/r^(g0-1)`
+- الناتج المرجعي / Reference — `227.357484976 K`
+- `r = 2 × [1, 12]` · `g0 = 1.4 [1.1, 1.67]` · `temp = 300 K [250, 800]`
+- غاز مثالي في تمدد أديباتي عكوس مع معامل ثابت. Ideal gas in reversible adiabatic expansion with fixed heat capacity ratio.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-2)
+
+### إنتروبيا نقل الحرارة العكوس / Reversible heat-transfer entropy
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `q/temp`
+- الناتج المرجعي / Reference — `1 J/K`
+- `q = 300 J [-2000, 2000]` · `temp = 300 K [200, 800]`
+- الحرارة تنتقل بشكل عكوس عند درجة مطلقة ثابتة. Reversible heat transfer at constant absolute temperature.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-2)
+
+### ذروة إشعاع الجسم الأسود / Blackbody spectral peak
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `2897.771955/temp`
+- الناتج المرجعي / Reference — `0.49961585431 µm`
+- `temp = 5800 K [250, 6500]`
+- موضع الذروة عند قياس الطيف بدلالة الطول الموجي. Peak of spectral radiance per wavelength.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-2)
+
+### اتزان خلط كتل ماء / Thermal equilibrium of water mixing
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `(h*th+m*tc)/(h+m)`
+- الناتج المرجعي / Reference — `40 °C`
+- `h = 2 kg [0.1, 5]` · `m = 1 kg [0.1, 5]` · `th = 50 °C [25, 92]` · `tc = 20 °C [2, 24]`
+- ماء سائل بسعة نوعية ثابتة، ونهمل سعة الوعاء والفقد. Liquid water with constant specific heat; container heat and losses omitted.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-2)
+
+## ميكانيكا الموائع / Fluid mechanics
+
+### قوة الطفو / Archimedes buoyant force
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `rho*g*v/1000`
+- الناتج المرجعي / Reference — `29.41995 N`
+- `v = 3 L [0.01, 20]` · `rho = 1000 kg/m³ [600, 1600]`
+- جسم يزيح حجماً من مائع ساكن منتظم الكثافة. Body displaces a specified volume of static fluid with uniform density.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+### هبوط الضغط في فنتوري / Venturi pressure drop
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `.5*v^2*(r^2-1)`
+- الناتج المرجعي / Reference — `6 kPa`
+- `v = 2 m/s [0.1, 50]` · `r = 2 × [1, 12]`
+- ماء كثافته 1000 kg/m³ وجريان أفقي مستقر بلا فقد احتكاكي. Steady inviscid horizontal flow of water at 1000 kg/m³.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+### تدفق بوازوي الصفحي / Laminar Poiseuille flow
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `pi*(r/1000)^4*dp/(8*mu*l)*1e6`
+- الناتج المرجعي / Reference — `0.003926990817 mL/s`
+- `r = 1 mm [0.1, 2]` · `dp = 100 Pa [1, 400]` · `mu = 0.01 Pa·s [0.001, 0.05]` · `l = 1 m [0.1, 100]`
+- جريان صفحي كامل التطور لمائع نيوتوني داخل أنبوب دائري. قابلية المجال تعتمد على رقم رينولدز. Fully developed laminar Newtonian flow in a round pipe. Check Reynolds number for applicability.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+### عدد رينولدز في الأنبوب / Pipe Reynolds number
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `1e6*v*d/nu`
+- الناتج المرجعي / Reference — `20000`
+- `v = 1 m/s [0.1, 50]` · `d = 0.02 m [0.001, 1]` · `nu = 1 mm²/s [0.1, 100]`
+- مقياس لا بعدي لنسبة القصور إلى اللزوجة. الانتقال يعتمد على ظروف الجريان. Dimensionless inertial-to-viscous ratio. Transition depends on flow conditions.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+### سرعة الخروج من فتحة خزان / Torricelli outlet speed
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `sqrt(2*g*h)`
+- الناتج المرجعي / Reference — `9.9028531242 m/s`
+- `h = 5 m [0.1, 100]`
+- خزان واسع وفتحة صغيرة مثالية. نهمل الانكماش والفواقد. Large tank, ideal small outlet. Contraction and losses omitted.
+- [المصدر / Source](https://openstax.org/details/books/university-physics-volume-1)
+
+## الطرق العددية / Numerical methods
+
+### تحسين جذر بخطوة نيوتن / Newton update for a square root
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `(x+s/x)/2`
+- الناتج المرجعي / Reference — `5.0833333333`
+- `x = 6 [0.1, 40]` · `s = 25 [0.1, 100]`
+- خطوة نيوتن واحدة لجذر موجب من تخمين موجب. One Newton update for the positive square root from a positive guess.
+- [المصدر / Source](https://fncbook.com/)
+
+### خطأ المشتقة بالفروق المركزية / Central difference derivative error
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `abs((sin(x+h)-sin(x-h))/(2*h)-cos(x))`
+- الناتج المرجعي / Reference — `0.04114892279`
+- `h = 0.5 rad [0.005, 1]` · `x = 0 rad [0, 3.14]`
+- مقارنة تقريب مشتقة الجيب مع جيب التمام. Central difference for sine compared with its exact cosine derivative.
+- [المصدر / Source](https://fncbook.com/)
+
+### تقريب الاضمحلال بطريقة أويلر / Euler approximation of exponential decay
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `(1-k/n0)^n0`
+- الناتج المرجعي / Reference — `0.31640625`
+- `n0 = 4 [1, 200]` · `k = 1 [0, 1]`
+- حل y′=−ky من y=1، بخطوة منتظمة عبر الأفق المعين. Forward Euler update for y′=−ky starting from unity at uniform steps.
+- [المصدر / Source](https://fncbook.com/)
+
+### تكامل تربيعي بطريقة شبه المنحرف / Composite trapezoid rule for x²
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `b^3*(1/3+1/(6*n0^2))`
+- الناتج المرجعي / Reference — `0.34375`
+- `n0 = 4 [1, 120]` · `b = 1 [0.1, 12]`
+- هوية مغلقة لنتيجة شبه المنحرف المركب لتكامل x² من 0 إلى b. Closed form for the composite trapezoidal approximation of x² from zero to b.
+- [المصدر / Source](https://fncbook.com/)
+
+### حد خطأ طريقة التنصيف / Bisection interval error bound
+
+- المستوى / Level — متوسط / Intermediate
+- المعادلة / Formula — `w/2^(n0+1)`
+- الناتج المرجعي / Reference — `0.0009765625`
+- `n0 = 10 [0, 60]` · `w = 2 [0.1, 100]`
+- حد خطأ منتصف المجال المتبقي لدالة مستمرة وإشارة متعاكسة عند الطرفين. Bound for the final bracket midpoint of a continuous sign-changing function.
+- [المصدر / Source](https://fncbook.com/)
 

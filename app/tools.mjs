@@ -165,6 +165,7 @@ const views={
   bases:[numberSystems,'محول الأنظمة العددية','Number base converter','chip'],
   stats:[stats,'الإحصاء الوصفي','Descriptive statistics','chart'],
   training:[trainer,'تدريب الانحدار الخطي','Linear regression training','orbit'],
+  'circuit-studio':[null,'استوديو الدوائر','Circuit Studio','bolt'],
   circuit:[circuit,'محرر دوائر DC','DC circuit editor','bolt'],
   periodic:[periodic,'الجدول الدوري','Periodic table','flask'],
   matrix:[()=>renderTool(lang('حاسبة المصفوفات','Matrix calculator'),...matrixTool()),'حاسبة المصفوفات','Matrix calculator','layers'],

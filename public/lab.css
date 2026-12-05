@@ -254,3 +254,36 @@ html.reduced *,html.reduced *::before,html.reduced *::after{scroll-behavior:auto
   .print-only .chart-frame{margin-top:8pt;max-width:155mm;break-inside:avoid}
   .print-only .table-wrap{break-inside:avoid}
 }
+
+/* Omega workbench */
+.omega-layout{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(230px,1fr);gap:16px;align-items:start}
+.omega-layout>.stack,.omega-layout>.stack>.card{min-width:0}
+.omega-board{width:100%;height:auto;display:block;border:1px solid #2e5860;border-radius:13px;background:#07161b;touch-action:pan-y}
+.omega-bg{fill:#08191e}
+.omega-dot{fill:#38616a}
+.omega-wire{stroke:#50baa9;stroke-width:2.4;fill:none}
+.omega-wire.chosen{stroke:var(--gold)}
+.omega-component{stroke:#e8eee9;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.omega-pick{cursor:grab}
+.omega-pick:active{cursor:grabbing}
+.omega-end{fill:#76e5c9;pointer-events:none}
+.omega-tag{fill:#cce4e5;font:12px ui-monospace,monospace;pointer-events:none}
+.omega-ground{fill:#9faee9}
+.omega-probe{fill:#f3c674}
+.omega-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:9px;align-items:end}
+.omega-fields input,.omega-fields select{width:100%}
+.omega-board+ .muted,.omega-fields+ .muted{margin-block:.6rem}
+.omega-side-list{max-height:550px;overflow:auto}
+.omega-layout details+details{border-top:1px solid var(--line-soft);padding-block-start:9px}
+.omega-layout details .formula{margin-block:.4rem}
+@media(max-width:760px){.omega-layout{grid-template-columns:1fr}}
+.graph-node{fill:#112a31;stroke:#477077;stroke-width:1.5}
+.graph-node.chosen{stroke:#ebc784;stroke-width:2.4}
+.practical-canvas{aspect-ratio:800/322;cursor:crosshair}
+.omega-readouts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-block:12px}
+.omega-readouts .card{padding:10px 13px}
+.omega-readouts .formula{font-size:1.07rem}
+.omega-home{background:linear-gradient(180deg,#0a1c21,#071419)}
+@media(max-width:880px){.omega-layout{grid-template-columns:minmax(0,1fr)}}
+.omega-layout summary,.omega-layout input[type=file]{min-width:0;max-width:100%}
+.omega-board.circuit-board,.omega-board.graph-board{max-height:460px}

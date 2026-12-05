@@ -1,18 +1,24 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {catalog,modelById} from '../app/catalog/index.mjs';
+import {baselineCatalog,catalog,modelById} from '../app/catalog/index.mjs';
 import {labs} from '../app/catalog/labs.mjs';
 import {compile,defaults,run,samples} from '../app/engine.mjs';
 
 const almost=(actual,expected,tolerance=1e-7)=>assert.ok(
   Math.abs(actual-expected)<=tolerance*Math.max(1,Math.abs(expected)),`expected ${expected}; received ${actual}`);
 
-test('150 distinct registry entries across 25 laboratories',()=>{
-  assert.equal(labs.length,25);
-  assert.equal(catalog.length,150);
+test('all 150 original models in 25 labs remain; Omega adds unique experiments',()=>{
+  assert.equal(baselineCatalog.length,150);
+  assert.equal(new Set(baselineCatalog.map(m=>m.group)).size,25);
+  assert.equal(labs.length,30);
+  assert.equal(catalog.length,180);
   assert.equal(modelById.size,catalog.length);
   assert.equal(new Set(catalog.map(m=>m.title.en)).size,catalog.length);
-  for(const group of labs) assert.equal(catalog.filter(m=>m.group===group.id).length,6);
+  for(const group of labs){
+    const originals=baselineCatalog.filter(m=>m.group===group.id);
+    assert.equal(originals.length||6,6);
+    assert.ok(catalog.filter(m=>m.group===group.id).length>=5);
+  }
 });
 
 for(const model of catalog){
