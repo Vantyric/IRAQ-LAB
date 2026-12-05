@@ -98,7 +98,7 @@ export function report(ctx,id){
     el('p',{},lang('الفرق النسبي عن القيمة المرجعية','Relative difference from reference')+' · ',el('bdi',{dir:'ltr'},format(Math.abs((saved.result-ref)/ref)*100,locale)+'%')):null;
   const measured=()=>saved.samples?.length?table(
     [lang('القياس','Measurement'),lang('القراءة','Reading'),lang('إعداد القياس','Conditions')],
-    saved.samples.map(row=>[row.name,el('bdi',{},format(row.value,locale)+' '+row.unit),row.meta])):null;
+    saved.samples.map(row=>[row.name,el('bdi',{},format(row.value,locale)+' '+row.unit),el('bdi',{dir:'ltr'},row.meta)])):null;
   const charts=()=>saved.rows.length?plot(saved.rows,{xLabel:model?.fields[0].key??'x',yLabel:saved.unit}):null;
   const print=el('div',{class:'print-only'});
   function printable(){
