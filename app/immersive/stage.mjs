@@ -1,0 +1,136 @@
+import {camera,drawSpace} from './space.mjs';
+import {el,button,lang,notify,download} from '../ui.mjs';
+
+export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,reduced}){
+  const options={yaw:.28,pitch:.59,zoom:1,target:[0,.48,0]};
+  let pending=false,points=[],drag=null,hot=null,position=null,frame=0,measurements=[],showFlat=false,pan=false;
+  const canvas=el('canvas',{class:'im-canvas',width:1140,height:590,role:'img','aria-label':title,
+    'data-testid':id+'-scene'});
+  const viewport=el('div',{class:'im-viewport'},canvas);
+  const hint=el('span',{class:'im-gesture'},lang('اختَر أداة أو اسحبها على الطاولة.','Select a tool or drag it across the bench.'));
+  const stats=el('span',{class:'im-stage-pill',dir:'ltr'});
+  const context=canvas.getContext('2d',{alpha:false});
+  let low=false,focus=[];
+
+  function coords(event){
+    const r=canvas.getBoundingClientRect();
+    return [(event.clientX-r.left)*canvas.width/r.width,(event.clientY-r.top)*canvas.height/r.height];
+  }
+  function pick(x,y,test=()=>true){
+    return points.filter(item=>test(item)&&Math.hypot(x-item.x,y-item.y)<=item.r)
+      .sort((a,b)=>Math.hypot(x-a.x,y-a.y)/a.r-Math.hypot(x-b.x,y-b.y)/b.r||a.depth-b.depth)[0];
+  }
+  function flat(out){
+    context.fillStyle='#102735';context.fillRect(0,0,canvas.width,canvas.height);
+    const factorX=canvas.width*.055,factorY=canvas.height*.104;
+    return out.features.map(info=>{
+      const x=canvas.width*.5+info.at[0]*factorX,y=canvas.height*.49+info.at[2]*factorY;
+      const r=info.kind==='hole'?7:(info.radius*33+9);
+      context.beginPath();context.arc(x,y,r,0,2*Math.PI);
+      context.fillStyle=hot===info.id?'#ffd084':'#578897';context.fill();context.lineWidth=2;context.strokeStyle='#9dcdc8';context.stroke();
+      if(info.kind!=='hole'){context.fillStyle='#eafaf4';context.font='13px sans-serif';context.textAlign='center';context.fillText(info.id,x,y+r+14);}
+      return {...info,x,y,r,depth:1};
+    });
+  }
+  function paint(){
+    pending=false;
+    if(!canvas.isConnected&&frame)return;
+    const start=performance.now();
+    if(!context){canvas.hidden=true;hint.textContent=lang('استخدم أزرار الأدوات والمواقع أدناه.','Use the tools and locations below.');return;}
+    const out=scene({hot,drag:drag?.active&&drag.id!=='pan'?{id:drag.id,at:drag.at}:null});
+    points=showFlat?flat(out):drawSpace(canvas,out,options,position,hot,focus);
+    measurements.push(performance.now()-start);
+    if(measurements.length>90)measurements.shift();
+    frame++;
+    stats.textContent=(showFlat?'2D':low?'3D LITE':'3D')+' · '+Math.round(measurements.reduce((a,b)=>a+b,0)/measurements.length)+' ms';
+  }
+  function render(){
+    if(!pending){pending=true;requestAnimationFrame(paint);}
+  }
+  function reset(){
+    options.yaw=.28;options.pitch=.59;options.zoom=1;position=null;hot=null;render();
+  }
+  const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+  const land=(x,y)=>{
+    if(showFlat)return [(x-canvas.width/2)/(canvas.width*.055),(y-canvas.height*.49)/(canvas.height*.104)];
+    const p=camera(canvas.width,canvas.height,options).ground(x,y,.16);
+    return p?[clamp(p[0],-7.6,7.6),clamp(p[2],-3.7,3.8)]:[0,0];
+  };
+  canvas.addEventListener('pointerdown',event=>{
+    if(event.button!==0&&event.button!==1)return;
+    const [x,y]=coords(event),item=pick(x,y);
+    const id=pan||event.shiftKey||event.button===1?'pan':item?.id;
+    drag={id,origin:[x,y],previous:[x,y],active:false,item};
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove',event=>{
+    const [x,y]=coords(event);
+    if(drag&&Math.hypot(x-drag.origin[0],y-drag.origin[1])>5&&(drag.id==='pan'||canDrag(drag.id))){
+      drag.active=true;
+      if(drag.id==='pan'){
+        options.yaw=clamp(options.yaw+(x-drag.previous[0])/480,-1,1);
+        options.pitch=clamp(options.pitch+(y-drag.previous[1])/480,.28,1.28);
+      }else{
+        drag.at=land(x,y);
+      }
+      drag.previous=[x,y];
+    }
+    const item=pick(x,y,hit=>hit.id!==drag?.id&&(!drag?.active||targetFor(drag.id,hit.id)));
+    if(drag?.active||hot!==item?.id){hot=item?.id??null;render();}
+  });
+  canvas.addEventListener('pointerup',event=>{
+    if(!drag)return;
+    const [x,y]=coords(event),current=drag;
+    drag=null;
+    if(current.active&&current.id!=='pan'){
+      const direct=pick(x,y-floatOffset(current.id),item=>item.id!==current.id&&targetFor(current.id,item.id))||
+        pick(x,y,item=>item.id!==current.id&&targetFor(current.id,item.id));
+      onDrop(current.id,direct?.id,land(x,y));
+    }else if(current.id!=='pan'){
+      const item=pick(x,y)??current.item;
+      if(item)onClick(item.id,item);
+    }
+    render();
+  });
+  function floatOffset(id){return id==='pipette'?8:0;}
+  canvas.addEventListener('dragover',event=>{
+    if(event.dataTransfer.types.includes('application/x-iraq-component'))event.preventDefault();
+  });
+  canvas.addEventListener('drop',event=>{
+    const item=event.dataTransfer.getData('application/x-iraq-component');
+    if(!item)return;
+    event.preventDefault();
+    const [x,y]=coords(event);
+    onDrop('palette:'+item,pick(x,y,hit=>hit.kind==='hole')?.id,land(x,y));
+  });
+  canvas.addEventListener('pointercancel',()=>{drag=null;render();});
+  canvas.addEventListener('pointerleave',()=>{if(!drag){hot=null;render();}});
+  const shift=button(lang('حرّك الكاميرا','Pan camera'),()=>{
+    pan=!pan;shift.setAttribute('aria-pressed',String(pan));
+    canvas.classList.toggle('im-panning',pan);
+    hint.textContent=pan?lang('اسحب لتدوير المنظر.','Drag to orbit the camera.'):
+      lang('اختَر أداة أو اسحبها على الطاولة.','Select a tool or drag it across the bench.');
+  },'im-btn',{'aria-pressed':'false'});
+  const quality=button(lang('جودة خفيفة','Light quality'),()=>{
+    low=!low;measurements=[];quality.setAttribute('aria-pressed',String(low));
+    canvas.width=low?760:1140;canvas.height=low?393:590;render();
+  },'im-btn',{'aria-pressed':'false'});
+  const flatButton=button('2D',()=>{
+    showFlat=!showFlat;measurements=[];flatButton.setAttribute('aria-pressed',String(showFlat));render();
+  },'im-btn',{'aria-label':lang('بدّل إلى مخطط 2D','Toggle 2D map'),'aria-pressed':'false'});
+  const actions=el('div',{class:'im-camera'},
+    shift,button(lang('من الأعلى','Top view'),()=>{options.yaw=0;options.pitch=1.29;render();},'im-btn'),
+    button('＋',()=>{options.zoom=clamp(options.zoom+.13,.73,1.7);render();},'im-btn',{'aria-label':lang('قرّب','Zoom in')}),
+    button('−',()=>{options.zoom=clamp(options.zoom-.13,.73,1.7);render();},'im-btn',{'aria-label':lang('بعّد','Zoom out')}),
+    button(lang('أعد المنظر','Reset view'),reset,'im-btn'),quality,flatButton,
+    canvas.requestFullscreen?button(lang('ملء الشاشة','Fullscreen'),()=>viewport.requestFullscreen().catch(()=>{}),'im-btn'):null);
+  const section=el('section',{class:'im-stage'},el('div',{class:'im-scene-head'},el('span',{class:'im-live'},title),stats),
+    viewport,el('div',{class:'im-scene-foot'},hint,actions));
+  if(reduced)section.classList.add('im-reduced');
+  render();
+  return {section,render,select:id=>{position=id;render();},highlight:ids=>{focus=ids;render();},
+    snapshot:()=>canvas.toBlob(blob=>{
+      if(!blob)return notify(lang('اللقطة غير متاحة.','Snapshot is unavailable.'));
+      download('iraq-lab-'+id+'.png',blob,'image/png');
+    }),datapoints:()=>measurements.slice()};
+}

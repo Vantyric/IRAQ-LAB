@@ -6,7 +6,7 @@ import {join,relative} from 'node:path';
 import {icon} from './icons.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const dist=join(root,'dist');
+const dist=join(root,process.env.IRAQ_LAB_IMMERSIVE_PREVIEW==='1'?'dist-immersive':'dist');
 await rm(dist,{recursive:true,force:true});
 await mkdir(dist);
 await cp(join(root,'public'),dist,{recursive:true});
@@ -21,8 +21,9 @@ for(const path of paths){
 }
 const release=build.digest('hex');
 const files=paths.filter(path=>path!=='app/school.mjs');
-const eager=files.filter(path=>!path.startsWith('app/omega/')||['app/omega/network.mjs','app/omega/schematic.mjs',
-  'app/omega/science-graph.mjs','app/omega/mechanics.mjs','app/omega/procedures.mjs'].includes(path));
+const immersiveCore=new Set(['app/immersive/chemistry.mjs','app/immersive/breadboard.mjs']);
+const eager=files.filter(path=>(!path.startsWith('app/immersive/')||immersiveCore.has(path))&&(!path.startsWith('app/omega/')||['app/omega/network.mjs','app/omega/schematic.mjs',
+  'app/omega/science-graph.mjs','app/omega/mechanics.mjs','app/omega/procedures.mjs'].includes(path)));
 const worker=`const PREFIX='iraq-lab-';
 const CACHE=PREFIX+'${release.slice(0,24)}';
 const ASSETS=${JSON.stringify(files.map(path=>'./'+path))};

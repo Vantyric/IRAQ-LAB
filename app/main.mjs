@@ -98,6 +98,10 @@ function home() {
         el('span',{},el('strong',{},catalog.length),lang('تجربة حسابية','computational experiments')))),
       el('div',{class:'hero-art'},el('img',{src:'./orbit.jpg',alt:'',width:1200,height:800,fetchpriority:'high'}),
         el('div',{class:'demo'},el('span',{},lang('دور المدار','Orbital period')),range,output)))),
+    el('section',{class:'im-entry-band'},
+      el('div',{},el('h2',{},lang('ادخل المختبر ثلاثي الأبعاد','Step into the 3D lab')),
+        el('p',{},lang('حضّر عيّنة في مختبر العلوم أو ركّب دائرة على الـbreadboard.','Prepare a science sample or assemble a circuit on the breadboard.'))),
+      link('#immersive',lang('اختر طاولة العمل','Choose a workbench'),'button primary','arrow')),
     el('section',{class:'band'},el('div',{class:'wrap'},el('div',{class:'section-head'},
       el('div',{},el('h2',{},lang('المختبرات العلمية','Science and engineering labs')),
         el('p',{},lang('اختر تخصصك أو اعثر على تجربة مباشرة.','Choose a discipline or find an experiment.'))),finder.node),
@@ -138,6 +142,8 @@ function labsPage(initial='') {
 }
 function labPage(lab) {
   return el('div',{class:'wrap page'},link('#labs',lang('المختبرات','Labs'),'back','arrow'),heading(label(lab.title),label(lab.domain)),
+    ['chemistry','electronics','electrical'].includes(lab.id)?el('div',{class:'filterbar'},
+      link('#immersive/'+(lab.id==='chemistry'?'science':'circuit'),lang('ادخل المختبر 3D','Enter the 3D lab'),'button primary','arrow')):null,
     lab.id==='chemistry'?el('div',{class:'filterbar'},link('#tools/periodic',lang('الجدول الدوري','Periodic table'),'button small','flask')):null,
     el('div',{class:'grid three'},byLab(lab.id).map(modelCard)));
 }
@@ -171,7 +177,7 @@ async function route(moveFocus=true) {
   const hash=location.hash.substring(1)||'home';
   const [path,search='']=hash.split('?');
   const [page,id]=path.split('/');
-  const active=page==='lab'||page==='exp'?'labs':page==='report'?'journal':page;
+  const active=['lab','exp','immersive'].includes(page)?'labs':page==='report'?'journal':page;
   decorate(active);
   document.title='IRAQ LAB · '+(nav.find(([key])=>key===active)?.[locale==='ar'?1:2]??lang('مختبر العراق','Iraq Laboratory'));
   let view;
@@ -184,6 +190,11 @@ async function route(moveFocus=true) {
       const model=modelById.get(id)||(custom&&customModel(custom));
       if(model)view=(await import('./experiment.mjs')).experiment(model,ctx);
     } else if(page==='library')view=library();
+    else if(page==='immersive'){
+      if(id==='science')view=(await import('./immersive/science-view.mjs')).scienceView(ctx);
+      else if(id==='circuit')view=(await import('./immersive/circuit-view.mjs')).circuitView(ctx);
+      else view=(await import('./immersive/index.mjs')).immersiveHome();
+    }
     else if(page==='assistant')view=(await import('./omega/assistant-view.mjs')).assistantView();
     else if(page==='assessment')view=(await import('./omega/assessment-view.mjs')).assessment(ctx);
     else if(page==='practical'||page==='practicals'){
