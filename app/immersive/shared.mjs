@@ -4,6 +4,9 @@ import {format} from '../engine.mjs';
 
 export const t=(ar,en)=>lang(ar,en);
 export const pair=values=>lang(...values);
+export function replaceContent(container,...items){
+  container.replaceChildren(...items.flat(Infinity).filter(item=>item!==null&&item!==undefined&&item!==false));
+}
 export function replaceControls(container,nodes){
   const prior=document.activeElement;
   const key=container.contains(prior)?prior.getAttribute('data-control-key'):null;
@@ -29,10 +32,10 @@ export function page(title,sub,view,aside,panel,header){
 export function persist(ctx,id,state){
   if(ctx.save({...ctx.data,immersive:{...ctx.data.immersive,[id]:state}}))notify(t('انحفظت الجلسة على هذا الجهاز.','Session saved on this device.'));
 }
-export function report(ctx,{title,model,value,unit,source,method,notes,conclusion}){
+export function report(ctx,{title,model,value,unit,source,method,notes,conclusion,theory='',inputs={},samples=[]}){
   const id=makeId();
   const draft={id,at:new Date().toISOString(),model,title,student:'',objective:title,intro:'',
-    theory:conclusion,method,result:value,unit,discussion:notes,conclusion,sources:source,inputs:{},rows:[]};
+    theory,method,result:value,unit,discussion:notes,conclusion,sources:source,inputs,rows:[],samples:samples.slice(-30)};
   if(ctx.save({...ctx.data,reports:[draft,...ctx.data.reports].slice(0,150)}))location.hash='#report/'+id;
 }
 export function results(state,{columns,labels,csvRows,report,stage,save,id,errorNames}){
@@ -46,7 +49,7 @@ export function results(state,{columns,labels,csvRows,report,stage,save,id,error
       button('CSV',()=>download(id+'.csv',csv(csvRows(s)),'text/csv;charset=utf-8'),'small',{disabled:!s.readings.length}),
       button(t('جهّز تقرير PDF','Prepare PDF report'),()=>report(s),'small',{disabled:!s.readings.length}));
     const rows=s.readings.map(row=>columns.map(key=>typeof row[key]==='number'?format(row[key],locale):row[key]));
-    body.replaceChildren(rows.length?table(labels,rows):el('p',{class:'muted'},
+    replaceContent(body,rows.length?table(labels,rows):el('p',{class:'muted'},
       t('القراءات تظهر هنا بعد القياس والتثبيت.','Captured instrument readings appear here.')),
       s.errors.length?el('details',{},el('summary',{},t('محاولات تحتاج مراجعة','Attempts to review')+' · '+s.errors.length),
         el('ul',{},s.errors.slice(-8).map(error=>el('li',{},pair(errorNames[error]))))):null);

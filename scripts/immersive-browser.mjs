@@ -138,6 +138,8 @@ try{
     await page.evaluate(()=>{window.print=()=>{};});
     await btn('طباعة / حفظ PDF').click();
     await page.evaluate(()=>document.body.classList.add('print-report'));
+    assert.doesNotMatch(await page.locator('.print-only').textContent(),/nullundefined|undefined|null/);
+    assert.match(await page.locator('.print-only').textContent(),/20 mL/);
     const pdf=await page.pdf({path:join(out,'science-lab-report.pdf'),format:'A4',printBackground:true,
       margin:{top:'13mm',bottom:'13mm',left:'13mm',right:'13mm'}});
     assert.ok(pdf.byteLength>4000);
@@ -231,6 +233,7 @@ try{
   await go('exp/ohm','Ohm’s law');
   assert.equal(await page.getByTestId('sim-value').textContent(),'2');
   await audit('science');await audit('circuit');
+  assert.doesNotMatch(await page.locator('main').innerText(),/^null$|^undefined$/m);
   assert.deepEqual(evidence.errors,[]);
   assert.deepEqual(evidence.a11y.flatMap(row=>row.violations),[]);
 }catch(error){evidence.failure=error.stack;throw error;}

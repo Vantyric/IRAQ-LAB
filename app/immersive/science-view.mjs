@@ -3,7 +3,7 @@ import {format} from '../engine.mjs';
 import {scienceTasks,scienceStart,scienceStep,applyScience,scienceError,scaleValue} from './chemistry.mjs';
 import {scienceScene,scienceLocations} from './models.mjs';
 import {createStage} from './stage.mjs';
-import {t,pair,page,chooser,section,badge,results,persist,report,replaceControls} from './shared.mjs';
+import {t,pair,page,chooser,section,badge,results,persist,report,replaceControls,replaceContent} from './shared.mjs';
 
 const labels={
   gloves:['القفازات','Gloves'],beaker:['كأس القياس','Beaker'],pipette:['الماصّة','Pipette'],probe:['مجس pH','pH probe'],
@@ -61,6 +61,10 @@ export function scienceView(ctx){
       const r=s.readings.at(-1);
       const task=scienceTasks[s.task];
       report(ctx,{title:pair(task.title),model:s.task==='mass'?'water-mass':'ph',value:r.value,unit:r.unit,source,
+        theory:s.task==='mass'?'m_net = m_gross − m_tare':'pH = −log₁₀([H₃O⁺])',
+        inputs:{'volume-ml':r.volume,'temperature-c':r.temperature},
+        samples:s.readings.map((item,i)=>({name:(i+1)+' · '+(item.type==='ph'?'pH':t('الميزان','Balance')),
+          value:item.value,unit:item.unit,meta:item.volume+' mL · '+item.temperature+' °C'})),
         method:task.steps.filter(step=>s.completed.includes(step[0])).map(step=>pair(step.slice(1))).join('\n'),
         notes:s.errors.map(error=>pair(scienceError[error])).join('\n'),
         conclusion:s.task==='dilution'?t('حفظ كمية المذاب يخفّض تركيز الأيونات عند زيادة الحجم.',
@@ -96,7 +100,7 @@ export function scienceView(ctx){
     mode.textContent=state.guided?t('الوضع الحر','Free mode'):t('الوضع التعليمي','Guided mode');
     mode.setAttribute('aria-pressed',String(!state.guided));
     const step=scienceStep(state),max=scienceTasks[state.task].steps.length;
-    guidance.replaceChildren(el('div',{class:'im-progress-label'},
+    replaceContent(guidance,el('div',{class:'im-progress-label'},
       el('strong',{},state.guided?t('دليل التجربة','Experiment guide'):t('وضع حر','Free exploration')),
       el('bdi',{},state.completed.length+' / '+max)),
       el('progress',{max,value:state.completed.length,'aria-label':t('الخطوات المكتملة','Completed steps')}),
@@ -116,7 +120,7 @@ export function scienceView(ctx){
       button([el('span',{class:'im-tool-icon','aria-hidden':'true'},{
         gloves:'◒',beaker:'▱',pipette:'╱',probe:'⊙',flask:'△',tube:'│',box:'▣'}[id]),friendly(id)],()=>pick(id),'im-tool',
         {'data-control-key':id,'aria-pressed':String(held===id||id==='gloves'&&state.ppe||id==='box'&&state.box)})));
-    handling.replaceChildren(held?el('div',{class:'im-placement'},
+    replaceContent(handling,held?el('div',{class:'im-placement'},
       el('strong',{},friendly(held)+' · '+t('اختَر موضعاً','Choose a station')),
       el('div',{class:'im-tray-row'},targets[held].map(target=>button(friendly(target),()=>drop(held,target),'im-btn')))):null);
     actButtons.replaceChildren(

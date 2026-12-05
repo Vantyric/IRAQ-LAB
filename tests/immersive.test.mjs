@@ -162,3 +162,12 @@ test('installing both component leads on one strip preserves the placement and e
   const moved=runCircuit(result.state,{kind:'move',id:'r1',end:'b',hole:'B5'});
   assert.equal(moved.parts[0].b,'B5');
 });
+
+test('reports preserve each measured data row while accepting the previous report format',()=>{
+  const old={id:'report-a',model:'ph',at:'2026-12-06T00:12:00Z',result:3.3};
+  const fresh={...old,id:'report-b',samples:[{name:'1 · pH',value:3,unit:'pH',meta:'10 mL'},{name:'2 · pH',value:7,unit:'pH',meta:'20 mL'}]};
+  const stored=checkBackup({...initial(),reports:[old,fresh]});
+  assert.equal(stored.reports[0].samples,undefined);
+  assert.deepEqual(stored.reports[1].samples,fresh.samples);
+  assert.throws(()=>checkBackup({...initial(),reports:[{...fresh,samples:[{value:'unsafe'}]}]}));
+});

@@ -4,7 +4,7 @@ import {plot} from '../plot.mjs';
 import {holes,group,components,valuesFor,challenges,wiringPlan,circuitErrors,circuitStart,inspectCircuit,applyCircuit,circuitStep} from './breadboard.mjs';
 import {breadboardScene} from './models.mjs';
 import {createStage} from './stage.mjs';
-import {t,pair,page,chooser,section,badge,results,persist,report,replaceControls} from './shared.mjs';
+import {t,pair,page,chooser,section,badge,results,persist,report,replaceControls,replaceContent} from './shared.mjs';
 
 const source='https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard/all';
 const bundleName=type=>pair(components[type]);
@@ -64,7 +64,10 @@ export function circuitView(ctx){
     save:s=>persist(ctx,'circuit',s),report:s=>{
       const r=s.readings.at(-1);
       report(ctx,{title:pair(challenges[s.task].title),model:s.task==='rc'?'rc':s.task==='divider'?'divider':s.task==='parallel'?'parallel':'ohm',
-        value:r.value,unit:r.unit,source,method:s.parts.map(p=>p.id.toUpperCase()+' '+p.a+' ↔ '+p.b+' · '+p.value).join('\n'),
+        value:r.value,unit:r.unit,source,theory:s.task==='rc'?'V_C(t) = V_S(1 − exp(−t/RC))':'ΣI = 0; V = IR',
+        inputs:{'supply-v':r.voltage},samples:s.readings.map((item,i)=>({name:(i+1)+' · '+item.mode,
+          value:item.value,unit:item.unit,meta:item.voltage+' V (DC)'})),
+        method:s.parts.map(p=>p.id.toUpperCase()+' '+p.a+' ↔ '+p.b+' · '+p.value).join('\n'),
         notes:[...s.errors.map(code=>pair(circuitErrors[code])),t('المجسات','Probes')+' · '+s.probe.red+' / '+s.probe.black].join('\n'),
         conclusion:s.task==='rc'?t('يزداد جهد المكثّف زمنياً عندما يُشحن عبر مقاومة.','Capacitor voltage rises as it charges through resistance.'):
           t('ربط المكوّنات يحدد مسار التيار والجهد عند العقد.','Component connections determine current paths and node voltages.')});
@@ -117,7 +120,7 @@ export function circuitView(ctx){
       return node;
     }));
     const values=valuesFor(active);
-    props.replaceChildren(values.length>1?chooser(t('قيمة العنصر','Component value'),values.map(x=>[String(x),
+    replaceContent(props,values.length>1?chooser(t('قيمة العنصر','Component value'),values.map(x=>[String(x),
       active==='C'?Math.round(x*1e6)+' µF':x+' Ω']),String(value),x=>{value=Number(x);}).node:null,
       first?button(t('ألغِ الطرف الأول','Cancel first terminal'),()=>{first=null;refresh();},'im-btn'):null);
     tip.textContent=move?t('اختَر ثقباً جديداً لهذا الطرف.','Choose a new hole for this terminal.'):first?t('الطرف الأول '+first+' ضمن '+group(first)+'. اختَر الطرف الثاني.',
@@ -140,7 +143,7 @@ export function circuitView(ctx){
         reading.meter?.unit),
       badge('LED',lamp?'ON':'OFF',null),
       badge(t('تيار المصدر','Supply current'),Number.isFinite(reading.load)?format(reading.load*1000,locale):'—','mA'));
-    scope.replaceChildren(reading.meter?.points?section(t('راسم الإشارة','Oscilloscope'),plot(reading.meter.points,{xLabel:'t [s]',yLabel:'V'}),
+    replaceContent(scope,reading.meter?.points?section(t('راسم الإشارة','Oscilloscope'),plot(reading.meter.points,{xLabel:'t [s]',yLabel:'V'}),
       el('p',{class:'muted'},t('استجابة خطوة من مكثّف غير مشحون، بخطوة زمنية ثابتة.',
         'Step response from an initially discharged capacitor at a fixed time step.'))):null);
     const fault=error??reading.fault??(state.power&&reading.meter?.fault==='open'?'open':null);

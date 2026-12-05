@@ -96,14 +96,17 @@ export function report(ctx,id){
   const comparable=model&&model.fields.every(field=>saved.inputs[field.key]===field.value);
   const error=ref&&comparable&&saved.result!==null?
     el('p',{},lang('الفرق النسبي عن القيمة المرجعية','Relative difference from reference')+' · ',el('bdi',{dir:'ltr'},format(Math.abs((saved.result-ref)/ref)*100,locale)+'%')):null;
+  const measured=()=>saved.samples?.length?table(
+    [lang('القياس','Measurement'),lang('القراءة','Reading'),lang('إعداد القياس','Conditions')],
+    saved.samples.map(row=>[row.name,el('bdi',{},format(row.value,locale)+' '+row.unit),row.meta])):null;
   const charts=()=>saved.rows.length?plot(saved.rows,{xLabel:model?.fields[0].key??'x',yLabel:saved.unit}):null;
   const print=el('div',{class:'print-only'});
   function printable(){
     const state=renderReport();
-    print.replaceChildren(el('h1',{},state.title),el('p',{},locDate(saved.at)),
+    print.replaceChildren(...[el('h1',{},state.title),el('p',{},locDate(saved.at)),
       ...reportFields.slice(1).filter(([key])=>state[key]).map(([key,ar,en])=>el('section',{},
         el('h2',{},lang(ar,en)),el('pre',{dir:key==='theory'?'ltr':'auto'},state[key]))),
-      readings(),charts(),error?.cloneNode(true));
+      readings(),measured(),charts(),error?.cloneNode(true)].filter(Boolean));
     document.body.classList.add('print-report');
     window.print();
     document.body.classList.remove('print-report');
@@ -111,7 +114,7 @@ export function report(ctx,id){
   return el('div',{class:'wrap page'},print,el('div',{class:'no-print'},
     link('#journal',lang('سجل مختبري','My lab'),'back','arrow'),heading(saved.title,locDate(saved.at)),
     el('div',{class:'workspace'},el('aside',{class:'work-side'},panel(
-      el('h2',{},lang('قراءات التقرير','Report readings')),readings(),charts(),error)),
+      el('h2',{},lang('قراءات التقرير','Report readings')),readings(),measured(),charts(),error)),
       panel(el('form',{on:{submit:event=>{
         event.preventDefault();
         const created=renderReport();
@@ -122,7 +125,7 @@ export function report(ctx,id){
       el('div',{class:'actions'},el('button',{class:'primary',type:'submit'},lang('حفظ التقرير','Save report')),
         button(lang('طباعة / حفظ PDF','Print / save PDF'),printable),
         button('JSON',()=>download('iraq-lab-report.json',JSON.stringify(renderReport(),null,2))),
-        button('CSV',()=>download('iraq-lab-report.csv',csv([['field','value'],...Object.entries(saved.inputs),['result',saved.result],['unit',saved.unit],[],['x','y'],...saved.rows.map(row=>[row.x,row.y])]),'text/csv;charset=utf-8'))))))));
+        button('CSV',()=>download('iraq-lab-report.csv',csv([['field','value'],...Object.entries(saved.inputs),['result',saved.result],['unit',saved.unit],[],['x','y'],...saved.rows.map(row=>[row.x,row.y]),...(saved.samples?.length?[[],['measurement','value','unit','conditions'],...saved.samples.map(row=>[row.name,row.value,row.unit,row.meta])]:[])]),'text/csv;charset=utf-8'))))))));
 }
 export function settings(ctx){
   const file=el('input',{type:'file',accept:'.json,application/json'});

@@ -107,8 +107,13 @@ export function checkBackup(data) {
     }
     const fields = Object.fromEntries(['title','student','objective','intro','theory','method','discussion','conclusion','sources']
       .map(field=>[field,clean(raw[field],2500)]));
+    const samples=raw.samples??[];
+    if(!Array.isArray(samples)||samples.length>30||samples.some(row=>!record(row)||!Number.isFinite(row.value))){
+      throw new Error('Invalid samples.');
+    }
     return {id:raw.id,at:raw.at,model:raw.model,result:raw.result,unit:clean(raw.unit,30),...fields,
-      inputs:{...raw.inputs},rows:(raw.rows??[]).map(row=>({x:row.x,y:row.y}))};
+      inputs:{...raw.inputs},rows:(raw.rows??[]).map(row=>({x:row.x,y:row.y})),
+      ...(samples.length?{samples:samples.map(row=>({name:clean(row.name,65),value:row.value,unit:clean(row.unit,25),meta:clean(row.meta,100)}))}:{})};
   });
   return output;
 }
