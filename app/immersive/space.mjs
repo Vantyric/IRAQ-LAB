@@ -13,10 +13,10 @@ function rgb(color){
   if(!cache.has(color))cache.set(color,[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)));
   return cache.get(color);
 }
-export function camera(width,height,{yaw=.38,pitch=.57,zoom=1,target=[0,.55,0]}={}){
+export function camera(width,height,{yaw=.38,pitch=.57,zoom=1,target=[0,.55,0],walk=null}={}){
   const radius=20/zoom;
-  const eye=add(target,[radius*Math.sin(yaw)*Math.cos(pitch),radius*Math.sin(pitch),radius*Math.cos(yaw)*Math.cos(pitch)]);
-  const forward=unit(sub(target,eye)),right=unit(cross(forward,[0,1,0])),up=cross(right,forward),lens=width*.98;
+  const eye=walk??add(target,[radius*Math.sin(yaw)*Math.cos(pitch),radius*Math.sin(pitch),radius*Math.cos(yaw)*Math.cos(pitch)]);
+  const forward=walk?unit([-Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)]):unit(sub(target,eye)),right=unit(cross(forward,[0,1,0])),up=cross(right,forward),lens=width*.98;
   return {
     eye,axes:{eye,rightAxis:right,upAxis:up,forwardAxis:forward},project(p){
       const relative=sub(p,eye),depth=dot(forward,relative);
@@ -145,7 +145,7 @@ export function drawSpace(canvas,out,options,selected=null,hot=null,focus=[]){
   if(!ctx)return [];
   const {width:w,height:h}=canvas;
   const view=camera(w,h,options);
-  if(!renderGPU(canvas,ctx,out.faces,view)){
+  if(!renderGPU(canvas,ctx,out.faces,view,options.lamp)){
   const surface=surfaceFor(canvas,ctx);
   const translucent=[];
   const paint=({points,fill,alpha})=>{

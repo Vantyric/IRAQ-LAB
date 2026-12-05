@@ -42,13 +42,14 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     measurements.push(performance.now()-start);
     if(measurements.length>90)measurements.shift();
     frame++;
+    canvas.dataset.frames=String(frame);
     stats.textContent=(showFlat?'2D':low?'3D LITE':'3D')+' · '+Math.round(measurements.reduce((a,b)=>a+b,0)/measurements.length)+' ms';
   }
   function render(){
     if(!pending){pending=true;requestAnimationFrame(paint);}
   }
   function reset(){
-    options.target=[0,.48,0];options.yaw=.28;options.pitch=.59;options.zoom=1;position=null;hot=null;render();
+    options.walk=null;options.target=[0,.48,0];options.yaw=.28;options.pitch=.59;options.zoom=1;position=null;hot=null;render();
   }
   const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
   const land=(x,y)=>{
@@ -127,8 +128,16 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
   const flatButton=button('2D',()=>{
     showFlat=!showFlat;measurements=[];flatButton.setAttribute('aria-pressed',String(showFlat));render();
   },'im-btn',{'aria-label':lang('بدّل إلى مخطط 2D','Toggle 2D map'),'aria-pressed':'false'});
+  canvas.tabIndex=0;
+  canvas.addEventListener('keydown',event=>{
+    if(!options.walk)return;
+    const step={ArrowUp:[0,-.28],ArrowDown:[0,.28],ArrowLeft:[-.28,0],ArrowRight:[.28,0]}[event.key];
+    if(!step)return;event.preventDefault();
+    const [x,z]=step;options.walk[0]=clamp(options.walk[0]+x*Math.cos(options.yaw)+z*Math.sin(options.yaw),-7,7);
+    options.walk[2]=clamp(options.walk[2]-x*Math.sin(options.yaw)+z*Math.cos(options.yaw),4.7,9);render();
+  });
   const actions=el('div',{class:'im-camera'},
-    shift,button(lang('فحص قريب','Inspect'),()=>{const point=points.find(p=>p.id===position)||points.find(p=>p.id===(id==='science'?'beaker':'A30'));if(point)options.target=point.at.slice();options.zoom=2.2;render();},'im-btn'),button(lang('من الأعلى','Top view'),()=>{options.yaw=0;options.pitch=1.29;render();},'im-btn'),
+    shift,button(lang('منظور الطالب','First person'),()=>{options.walk=[0,2.9,7.8];options.yaw=0;options.pitch=.28;pan=true;shift.setAttribute('aria-pressed','true');canvas.focus();hint.textContent=lang('تحرك بالأسهم واسحب للنظر','Walk with arrows and drag to look');render();},'im-btn'),button(lang('فحص قريب','Inspect'),()=>{options.walk=null;const point=points.find(p=>p.id===position)||points.find(p=>p.id===(id==='science'?'beaker':'A30'));if(point)options.target=point.at.slice();options.zoom=2.2;render();},'im-btn'),button(lang('من الأعلى','Top view'),()=>{options.walk=null;options.yaw=0;options.pitch=1.29;render();},'im-btn'),
     button('＋',()=>{options.zoom=clamp(options.zoom+.13,.65,3);render();},'im-btn',{'aria-label':lang('قرّب','Zoom in')}),
     button('−',()=>{options.zoom=clamp(options.zoom-.13,.65,3);render();},'im-btn',{'aria-label':lang('بعّد','Zoom out')}),
     button(lang('أعد المنظر','Reset view'),reset,'im-btn'),quality,flatButton,

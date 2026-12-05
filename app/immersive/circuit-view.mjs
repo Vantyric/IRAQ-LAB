@@ -40,6 +40,8 @@ export function circuitView(ctx){
     scene:({hot,drag})=>breadboardScene(state,reading,holes.includes(hot)?hot:null,first,drag),
     canDrag:id=>['red','black'].includes(id)||id?.startsWith('part-'),targetFor:(_,id)=>holes.includes(id),reduced:ctx.data.reduced,
     onClick(id){
+      if(id==='meter-dial'){const modes=['V','A','Ω','scope'];dispatch({kind:'meter',mode:modes[(modes.indexOf(state.meter)+1)%4]});return;}
+      if(id==='voltage-dial'){const volts=[3.3,5,6,9];dispatch({kind:'voltage',value:volts[(volts.indexOf(state.voltage)+1)%4]});return;}
       if(id==='power'){dispatch({kind:'power'});return;}
       if(id==='meter'){meter.control.focus();return;}
       if(id==='scope'){dispatch({kind:'meter',mode:'scope'});return;}

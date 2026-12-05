@@ -4,6 +4,7 @@ export function immersiveHome(){
     heading(lang('المختبرات ثلاثية الأبعاد','Immersive laboratories'),
       lang('اختَر طاولة العمل. أمسك الأدوات وركّبها، وبعدين سجّل القياس بنفسك.',
         'Choose a bench. Pick up the instruments, assemble your setup and capture your own measurements.')),
+    link('#immersive/gallery',lang('معرض الأصول ثلاثية الأبعاد','3D Asset Gallery'),'button','arrow'),
     el('div',{class:'im-lobby-grid'},
       entrance('science','flask',lang('مختبر العلوم','Science lab'),lang('حضّر عينة، انقل السائل بالماصّة، واقرأ pH والميزان.',
         'Prepare a sample, transfer liquid with a pipette, and read the pH meter and balance.'),['pH','mL','g']),

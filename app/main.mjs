@@ -191,7 +191,8 @@ async function route(moveFocus=true) {
       if(model)view=(await import('./experiment.mjs')).experiment(model,ctx);
     } else if(page==='library')view=library();
     else if(page==='immersive'){
-      if(id==='science')view=(await import('./immersive/science-view.mjs')).scienceView(ctx);
+      if(id==='gallery')view=(await import('./immersive/gallery.mjs')).gallery();
+      else if(id==='science')view=(await import('./immersive/science-view.mjs')).scienceView(ctx);
       else if(id==='circuit')view=(await import('./immersive/circuit-view.mjs')).circuitView(ctx);
       else view=(await import('./immersive/index.mjs')).immersiveHome();
     }

@@ -16,10 +16,10 @@ const fragment = `#version 300 es
 precision highp float;
 in vec3 n,p;
 in vec4 pigment;
-uniform vec3 eye;
+uniform vec3 eye, lamp;
 out vec4 pixel;
 void main(){
-  vec3 N=normalize(n), L=normalize(vec3(-.55,.93,.48)), V=normalize(eye-p);
+  vec3 N=normalize(n), L=normalize(lamp), V=normalize(eye-p);
   if(dot(N,V)<0.) N=-N;
   float diffuse=max(dot(N,L),0.), spec=pow(max(dot(N,normalize(V+L)),0.),32.);
   vec3 base=pow(pigment.rgb,vec3(2.2));
@@ -47,10 +47,10 @@ function initialize(){
     const index=gl.getAttribLocation(program,name);
     gl.enableVertexAttribArray(index);gl.vertexAttribPointer(index,size,gl.FLOAT,false,40,offset);
   }
-  const uniform=Object.fromEntries(['eye','rightAxis','upAxis','forwardAxis','frame'].map(k=>[k,gl.getUniformLocation(program,k)]));
+  const uniform=Object.fromEntries(['eye','rightAxis','upAxis','forwardAxis','frame','lamp'].map(k=>[k,gl.getUniformLocation(program,k)]));
   return {canvas,gl,uniform};
 }
-export function renderGPU(target,ctx,faces,view){
+export function renderGPU(target,ctx,faces,view,lamp=[-.55,.93,.48]){
   if(!renderers.has(target))renderers.set(target,initialize());
   const gpu=renderers.get(target);
   if(!gpu||gpu.gl.isContextLost())return false;
@@ -60,6 +60,7 @@ export function renderGPU(target,ctx,faces,view){
   gl.clearColor(.70,.79,.81,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
   for(const [key,value] of Object.entries(view.axes))gl.uniform3fv(uniform[key],value);
+  gl.uniform3fv(uniform.lamp,lamp);
   gl.uniform2f(uniform.frame,canvas.width,canvas.height);
   const glass=[],solid=[];
   for(const f of faces)(f.alpha<1?glass:solid).push(f);

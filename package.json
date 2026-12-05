@@ -1,9 +1,11 @@
 {
   "name": "iraq-lab",
-  "version": "4.0.0-preview.1",
+  "version": "5.0.0-preview.1",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "node scripts/server.mjs",

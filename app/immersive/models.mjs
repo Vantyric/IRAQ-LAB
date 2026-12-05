@@ -1,3 +1,4 @@
+import {benchUnit,beaker} from '../assets/instruments.mjs';
 import {world,room,wire} from './space.mjs';
 import {holes,letters,group} from './breadboard.mjs';
 import {scaleValue} from './chemistry.mjs';
@@ -15,16 +16,6 @@ function instrument(o,x,z,color,tag,value,w=1.6){
   o.label([x,.588,z],value,{color:lime,size:15});
   o.label([x,.31,z+.64],tag,{color:'#edfbfc',size:8});
   for(const dx of [-.33,.33])o.box(x+dx,.526,z+.47,.19,.046,.12,'#8299a3');
-}
-function glass(o,x,z,r,h,volume,color){
-  o.rings(x,.03,z,r*.94,r,.07,'#8cbbc1',{sides:16});
-  if(volume>0){
-    const fill=.12+(h-.22)*Math.min(1,volume);
-    o.rings(x,.10,z,r*.86,r*.91,fill,color,{alpha:.86,sides:18});
-  }
-  o.rings(x,.08,z,r*.94,r,h,soft,{alpha:.34,sides:18,open:true});
-  o.rings(x,h+.073,z,r*1.01,r*1.01,.043,'#d0edf5',{alpha:.87,open:true,sides:18});
-  for(let i=1;i<=4;i++)o.box(x-r*.37,.11+h*i/5,z+r*.91,r*(i%2?.3:.47),.023,.014,'#effaff');
 }
 function shadow(o,x,z,r,d=r){
   o.face(Array.from({length:18},(_,i)=>[x+r*Math.cos(i*-Math.PI/9),.003,z+d*Math.sin(i*-Math.PI/9)]),'#182c36',.28);
@@ -46,12 +37,12 @@ export function scienceScene(state,drag){
     spot(id,[x,z],.05,.92);
   }
   const [sx,sz]=scienceLocations.scale;
-  instrument(o,sx,sz,'#d8ded7','BALANCE',scaleValue(state)===null?'—':scaleValue(state).toFixed(1)+' g',1.72);
+  benchUnit(o,'balance',sx,sz,scaleValue(state)===null?'—':scaleValue(state).toFixed(1)+' g');
   const [hx,hz]=scienceLocations.hotplate;
   instrument(o,hx,hz,'#829398','HOT PLATE',state.temperature+' °C',1.69);
   o.rings(hx,.564,hz-.09,.56,.56,.046,'#30363c');
   const [mx,mz]=scienceLocations.meter;
-  instrument(o,mx,mz,'#698d98','pH METER',state.last?.type==='ph'?state.last.value.toFixed(2)+' pH':'STANDBY');
+  benchUnit(o,'ph',mx,mz,state.last?.type==='ph'?state.last.value.toFixed(2)+' pH':'STANDBY');
   for(const [id,material,cap,name] of [['water','#86bcde','#97dffc','H₂O'],['sample','#d5a04c','#f6cca0','A'],['base','#9896d6','#c5b7f5','B'],['rinse','#84c3b1','#4bbba8','RINSE']]){
     const [x,z]=scienceLocations[id];
     bottle(o,x,z,material,cap,name);spot(id,[x,z],.87,.53);
@@ -70,8 +61,8 @@ export function scienceScene(state,drag){
   const fluid=state.sample>state.base?'#e4b261':state.base>state.sample?'#9d82db':'#58b8c4';
   if(base>0){
     const proxy={...o,rings:(x,y,z,...args)=>o.rings(x,y+base,z,...args),box:(x,y,z,...args)=>o.box(x,y+base,z,...args)};
-    glass(proxy,bx,bz,.58,1.23,(state.sample+state.water+state.base)/40,fluid);
-  }else glass(o,bx,bz,.58,1.23,(state.sample+state.water+state.base)/40,fluid);
+    beaker(proxy,bx,bz,.58,1.23,(state.sample+state.water+state.base)/40,fluid);
+  }else beaker(o,bx,bz,.58,1.23,(state.sample+state.water+state.base)/40,fluid);
   spot('beaker',[bx,bz],.77+base,.67);
   const [flx,flz]=place('flask',state.accessories.flask==='bench'?[.77,.27]:state.accessories.flask==='rack'?[.75,-1.9]:[.95,-.8]);
   o.rings(flx,.06,flz,.47,.19,.94,'#a5dde0',{alpha:.42,open:true,sides:14});
@@ -140,20 +131,22 @@ export function breadboardScene(state,result,hot,pending,drag){
   }
   const [sx,sz]=supplyAt;
   const powerStatus=['short','overcurrent'].includes(result.fault)?'TRIP':state.power?state.voltage.toFixed(2)+' V':'OFF';
-  instrument(o,sx,sz,'#8b96a0','DC SUPPLY',powerStatus,2.28);capsAt(o,sx,sz+.42);
+  const supply=benchUnit(o,'supply',sx,sz,powerStatus);
+  o.feature('voltage-dial',supply.dial,.19,{kind:'dial'});
   o.rings(sx+.69,.54,sz+.42,.12,.12,.065,state.power?'#70efca':'#696f7a',{sides:10});
   o.feature('power',[sx,.56,sz],1.12,{kind:'instrument'});
   const [mx,mz]=meterAt;
   const m=result.meter;
-  instrument(o,mx,mz,'#bd915b','MULTIMETER',Number.isFinite(m?.value)?Number(m.value.toPrecision(4))+' '+m.unit:'—',2.36);
-  o.rings(mx-.66,.56,mz+.31,.16,.16,.12,'#384a5e',{sides:13});
+  const meter=benchUnit(o,'meter',mx,mz,Number.isFinite(m?.value)?Number(m.value.toPrecision(4))+' '+m.unit:'—');
+  o.feature('meter-dial',meter.dial,.19,{kind:'dial'});
+
   o.feature('meter',[mx,.60,mz],1.10,{kind:'instrument'});
   const [ox,oz]=[1.42,-2.99];
-  instrument(o,ox,oz,'#66808e','OSCILLOSCOPE',state.meter==='scope'&&m?.points?'RUN':'READY',2.05);
+  benchUnit(o,'scope',ox,oz,state.meter==='scope'&&m?.points?'RUN':'READY');
   if(m?.points){
-    for(let i=1;i<10;i++){
-      const begin=m.points[Math.floor((i-1)*m.points.length/10)].y,end=m.points[Math.floor(i*m.points.length/10)].y;
-      const coord=(value,index)=>[ox-.66+index*.14,.596,oz+.37-Math.max(0,Math.min(1,value/state.voltage))*.18];
+    for(let i=1;i<m.points.length;i++){
+      const begin=m.points[i-1].y,end=m.points[i].y;
+      const coord=(value,index)=>[ox-.89+index*1.45/(m.points.length-1),.62+Math.max(0,Math.min(1,value/state.voltage))*.59,oz+.63];
       o.beam(coord(begin,i-1),coord(end,i),.016,'#83f1cf');
     }
   }
