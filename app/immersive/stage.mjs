@@ -48,7 +48,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     if(!pending){pending=true;requestAnimationFrame(paint);}
   }
   function reset(){
-    options.yaw=.28;options.pitch=.59;options.zoom=1;position=null;hot=null;render();
+    options.target=[0,.48,0];options.yaw=.28;options.pitch=.59;options.zoom=1;position=null;hot=null;render();
   }
   const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
   const land=(x,y)=>{
@@ -111,17 +111,26 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     hint.textContent=pan?lang('اسحب لتدوير المنظر.','Drag to orbit the camera.'):
       lang('اختَر أداة أو اسحبها على الطاولة.','Select a tool or drag it across the bench.');
   },'im-btn',{'aria-pressed':'false'});
-  const quality=button(lang('جودة خفيفة','Light quality'),()=>{
-    low=!low;measurements=[];quality.setAttribute('aria-pressed',String(low));
-    canvas.width=low?760:1140;canvas.height=low?393:590;render();
-  },'im-btn',{'aria-pressed':'false'});
+  const quality=el('select',{class:'im-btn','aria-label':lang('جودة العرض','Render quality')},
+    ...['Low','Medium','High','Ultra'].map((name,i)=>el('option',{value:String(i)},name)));
+  quality.value='2';
+  function resize(){
+    const rect=viewport.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const factor=[.65,.85,1,1.5][Number(quality.value)];
+    const w=Math.max(320,Math.round(rect.width*factor));
+    const h=Math.max(200,Math.round(rect.height*factor));
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;render();}
+  }
+  quality.addEventListener('change',()=>{low=quality.value==='0';measurements=[];resize();});
+  new ResizeObserver(resize).observe(viewport);
   const flatButton=button('2D',()=>{
     showFlat=!showFlat;measurements=[];flatButton.setAttribute('aria-pressed',String(showFlat));render();
   },'im-btn',{'aria-label':lang('بدّل إلى مخطط 2D','Toggle 2D map'),'aria-pressed':'false'});
   const actions=el('div',{class:'im-camera'},
-    shift,button(lang('من الأعلى','Top view'),()=>{options.yaw=0;options.pitch=1.29;render();},'im-btn'),
-    button('＋',()=>{options.zoom=clamp(options.zoom+.13,.73,1.7);render();},'im-btn',{'aria-label':lang('قرّب','Zoom in')}),
-    button('−',()=>{options.zoom=clamp(options.zoom-.13,.73,1.7);render();},'im-btn',{'aria-label':lang('بعّد','Zoom out')}),
+    shift,button(lang('فحص قريب','Inspect'),()=>{const point=points.find(p=>p.id===position)||points.find(p=>p.id===(id==='science'?'beaker':'A30'));if(point)options.target=point.at.slice();options.zoom=2.2;render();},'im-btn'),button(lang('من الأعلى','Top view'),()=>{options.yaw=0;options.pitch=1.29;render();},'im-btn'),
+    button('＋',()=>{options.zoom=clamp(options.zoom+.13,.65,3);render();},'im-btn',{'aria-label':lang('قرّب','Zoom in')}),
+    button('−',()=>{options.zoom=clamp(options.zoom-.13,.65,3);render();},'im-btn',{'aria-label':lang('بعّد','Zoom out')}),
     button(lang('أعد المنظر','Reset view'),reset,'im-btn'),quality,flatButton,
     canvas.requestFullscreen?button(lang('ملء الشاشة','Fullscreen'),()=>viewport.requestFullscreen().catch(()=>{}),'im-btn'):null);
   const section=el('section',{class:'im-stage'},el('div',{class:'im-scene-head'},el('span',{class:'im-live'},title),stats),

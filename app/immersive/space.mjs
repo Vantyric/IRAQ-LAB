@@ -1,3 +1,4 @@
+import {renderGPU} from './gpu.mjs';
 const sub=(a,b)=>a.map((v,i)=>v-b[i]);
 const add=(a,b)=>a.map((v,i)=>v+b[i]);
 const scale=(a,s)=>a.map(v=>v*s);
@@ -6,7 +7,7 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 const unit=a=>scale(a,1/(Math.hypot(...a)||1));
 const tau=2*Math.PI;
 const light=unit([-4,7,5]);
-const tile=['#172b36','#203849'];
+const tile=['#c1d0cf','#cbd8d5'];
 const cache=new Map();
 function rgb(color){
   if(!cache.has(color))cache.set(color,[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)));
@@ -17,7 +18,7 @@ export function camera(width,height,{yaw=.38,pitch=.57,zoom=1,target=[0,.55,0]}=
   const eye=add(target,[radius*Math.sin(yaw)*Math.cos(pitch),radius*Math.sin(pitch),radius*Math.cos(yaw)*Math.cos(pitch)]);
   const forward=unit(sub(target,eye)),right=unit(cross(forward,[0,1,0])),up=cross(right,forward),lens=width*.98;
   return {
-    eye,project(p){
+    eye,axes:{eye,rightAxis:right,upAxis:up,forwardAxis:forward},project(p){
       const relative=sub(p,eye),depth=dot(forward,relative);
       return [width/2+dot(relative,right)*lens/depth,height*.49-dot(relative,up)*lens/depth,depth];
     },
@@ -58,15 +59,26 @@ export function world(){
   return {faces,features,labels,box,rings,beam,face,label,feature};
 }
 export function room(out,track){
+  // Architectural shell extends beyond the orbiting workbench.
+  out.box(0,-2.4,-2,55,.22,38,'#a4b1ac');
+  out.box(0,3.2,-8,42,11,.25,'#d0dcd6');
+  out.box(-13,3.2,-1,.22,11,16,'#cad7d2');
+  for(let i=0;i<6;i++){
+    const x=-11+i*4.3;
+    out.box(x,4.65,-7.79,4.19,3.2,.12,'#879da0');
+    out.box(x,4.65,-7.67,3.99,2.98,.09,'#d6eef1');
+    out.box(x,4.65,-7.58,.065,3,.08,'#b6c4bf');
+    out.box(x,4.38,-7.58,4,.055,.08,'#b6c4bf');
+  }
   out.box(0,-.39,.12,16.2,.68,8.1,'#294450');
-  out.box(0,-.08,.12,16.35,.16,8.24,'#77909b');
+  out.box(0,-.08,.12,16.35,.16,8.24,'#8d9f9f');
   out.box(0,-.53,4.16,16.4,.18,.10,'#6eacae');
   out.box(-5.65,-1.35,3.6,3.4,1.55,.66,'#142a35');
   out.box(5.65,-1.35,3.6,3.4,1.55,.66,'#142a35');
   for(const x of [-7,-5.8,-4.6,4.6,5.8,7])out.box(x,-1.13,3.95,.5,.072,.06,'#597480');
   out.box(0,2.22,-4.26,16.5,4.45,.32,'#334f60');
   for(let i=0;i<8;i++)out.box(i*2-7,2.25,-4.06,1.98,3.8,.03,tile[i%2]);
-  out.box(0,3.72,-3.89,14.8,.14,.1,'#74f1d7');
+  out.box(0,3.72,-3.89,14.8,.14,.1,'#f8f7dd');
   out.box(0,.45,-3.89,15,.13,.1,track==='science'?'#537f83':'#664f97');
   out.box(-5.2,2.15,-3.90,3.7,1.05,.16,'#102d3c');
   out.label([-5.2,2.28,-3.78],'IRAQ LAB / '+(track==='science'?'WET BENCH':'ELECTRONICS'),{color:'#a9efde',size:12});
@@ -132,7 +144,9 @@ export function drawSpace(canvas,out,options,selected=null,hot=null,focus=[]){
   const ctx=canvas.getContext('2d',{alpha:false});
   if(!ctx)return [];
   const {width:w,height:h}=canvas;
-  const view=camera(w,h,options),surface=surfaceFor(canvas,ctx);
+  const view=camera(w,h,options);
+  if(!renderGPU(canvas,ctx,out.faces,view)){
+  const surface=surfaceFor(canvas,ctx);
   const translucent=[];
   const paint=({points,fill,alpha})=>{
     for(let i=1;i+1<points.length;i++)raster(surface,points[0],points[i],points[i+1],fill,alpha);
@@ -150,6 +164,7 @@ export function drawSpace(canvas,out,options,selected=null,hot=null,focus=[]){
   }
   translucent.sort((a,b)=>b.depth-a.depth).forEach(paint);
   ctx.putImageData(surface.image,0,0);
+  }
   const hits=out.features.map(info=>{
     const [x,y,depth]=view.project(info.at);
     return {...info,x,y,depth,r:Math.max(info.minRadius??12,info.radius*w*.98/depth)};

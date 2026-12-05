@@ -1,8 +1,8 @@
 import {measureNetwork,traceNetwork} from '../omega/network.mjs';
 
-export const columns=12;
+export const columns=63;
 export const letters=['P','N','A','B','C','D','E','F','G','H','I','J','U','V'];
-export const holes=letters.flatMap(row=>Array.from({length:columns},(_,i)=>row+(i+1)));
+export const holes=letters.flatMap(row=>Array.from({length:'PNUV'.includes(row)?50:columns},(_,i)=>row+(i+1)));
 const holeSet=new Set(holes);
 const presets={R:[100,220,330,1000,2000,4700,10000],C:[1e-6,10e-6,100e-6],LED:[1],S:[1],W:[1]};
 const label=(ar,en)=>[ar,en];

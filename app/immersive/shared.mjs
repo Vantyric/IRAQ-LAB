@@ -25,9 +25,17 @@ export function section(title,...items){return el('section',{class:'im-panel'},e
 export const badge=(label,value,unit)=>el('div',{class:'im-gauge'},el('span',{},label),el('strong',{dir:'ltr'},value),
   unit&&el('small',{dir:'ltr'},unit));
 export function page(title,sub,view,aside,panel,header){
-  return el('div',{class:'wrap page im-page'},link('#immersive',t('المختبرات ثلاثية الأبعاد','Immersive labs'),'back','arrow'),
-    el('div',{class:'im-page-header'},el('div',{},el('h1',{},title),el('p',{class:'subtitle'},sub)),header),
-    el('div',{class:'im-workspace'},view,aside),panel);
+  const stage=view.querySelector('.im-stage');
+  const gauges=view.querySelector('.im-gauges');
+  const drawer=el('div',{class:'im-drawer',hidden:true},view,aside,panel);
+  const toggle=button(t('الأدوات والتعليمات','Tools and instructions'),()=>{
+    drawer.hidden=!drawer.hidden;
+    toggle.setAttribute('aria-expanded',String(!drawer.hidden));
+  },'im-btn',{'aria-expanded':'false'});
+  return el('div',{class:'im-page im-simulator'},
+    el('header',{class:'im-hud'},link('#immersive',t('خروج','Exit'),'back','arrow'),
+      el('h1',{},title),toggle,header),
+    stage,gauges,drawer);
 }
 export function persist(ctx,id,state){
   if(ctx.save({...ctx.data,immersive:{...ctx.data.immersive,[id]:state}}))notify(t('انحفظت الجلسة على هذا الجهاز.','Session saved on this device.'));

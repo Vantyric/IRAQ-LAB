@@ -106,7 +106,9 @@ export function scienceScene(state,drag){
 
 const boardRows={P:-1.83,N:-1.52,A:-1.12,B:-.84,C:-.56,D:-.28,E:0,F:.59,G:.87,H:1.15,I:1.43,J:1.71,U:2.13,V:2.45};
 export function holePoint(id){
-  return [-4.55+(Number(id.slice(1))-1)*.59,.365,boardRows[id[0]]-.22];
+  const index=Number(id.slice(1))-1;
+  const pitch=.142, column='PNUV'.includes(id[0])?index+Math.floor(index/5)+2:index;
+  return [-6.05+column*pitch,.365,(boardRows[id[0]]-.22)*.59];
 }
 function capsAt(out,x,z){
   for(let i=0;i<4;i++)out.box(x-.55+i*.36,.61,z, .21,.07,.19,'#677c87');
@@ -115,27 +117,26 @@ const supplyAt=[4.76,-1.83];
 const meterAt=[4.81,.79];
 export function breadboardScene(state,result,hot,pending,drag){
   const o=world();room(o,'circuit');
-  o.box(-1.28,.11,.02,8.72,.22,5.18,'#305869');
-  o.box(-1.29,.255,.07,7.48,.18,4.99,'#f4e6cc');
-  o.box(-1.29,.35,.08,7.48,.035,.31,'#405769');
+  o.box(-1.65,.11,.07,9.70,.22,3.22,'#305869');
+  o.box(-1.65,.255,.07,9.56,.18,3.10,'#f6f5ef');
+  o.box(-1.65,.35,.05,9.55,.035,.17,'#405769');
   const stripe=(row,color)=>{
-    const [x,y,z]=holePoint(row+'1'),end=holePoint(row+'12');
+    const [x,y,z]=holePoint(row+'1'),end=holePoint(row+'50');
     o.box((x+end[0])/2,y-.015,z-.098,end[0]-x+.44,.013,.034,color);
   };
   for(const [row,color] of [['P','#db6867'],['N','#477bcd'],['U','#db6867'],['V','#477bcd']])stripe(row,color);
   for(const hole of holes){
     const [x,y,z]=holePoint(hole);
     const marked=hot&&group(hot)===group(hole),picked=hole===pending;
-    o.box(x,y,z,.145,.035,.141,picked?'#ffbe68':marked?'#63bbab':'#344756');
-    o.box(x,y+.019,z,.074,.008,.073,picked?'#aa6434':'#10232c');
-    o.feature(hole,[x,y+.035,z],.12,{minRadius:4,kind:'hole'});
+    o.face([[x-.044,y,z+.045],[x+.044,y,z+.045],[x+.044,y,z-.045],[x-.044,y,z-.045]],picked?'#ffbe68':marked?'#63bbab':'#34434a');
+    o.feature(hole,[x,y+.035,z],.06,{minRadius:2,kind:'hole'});
   }
   for(const row of letters){
     const [x,y,z]=holePoint(row+'1');
     o.label([x-.35,y+.04,z],{P:'+',N:'−',U:'+',V:'−'}[row]??row,{color:'#233a48',size:10});
   }
-  for(let col=1;col<=12;col++){
-    const [x,y,z]=holePoint('A'+col);o.label([x,y+.03,z-.18],String(col),{color:'#2e4250',size:8.8});
+  for(let col=1;col<=63;col+=(col===1?4:5)){
+    const [x,y,z]=holePoint('A'+col);o.label([x,y+.03,z-.18],String(col),{color:'#2e4250',size:7});
   }
   const [sx,sz]=supplyAt;
   const powerStatus=['short','overcurrent'].includes(result.fault)?'TRIP':state.power?state.voltage.toFixed(2)+' V':'OFF';
@@ -166,19 +167,26 @@ export function breadboardScene(state,result,hot,pending,drag){
     if(!state.probe[lead])o.feature(lead,contact,.25,{kind:'probe'});
   }
   for(const [pin,row,color] of [[.62,'P','#ed756e'],[.24,'N','#375269']]){
-    const socket=holePoint(row+'12');
+    const socket=holePoint(row+'50');
     wire(o,[sx+pin,.51,sz+.32],socket,color,.36);
   }
   for(const part of state.parts){
     const a=holePoint(part.a),b=drag?.id==='part-'+part.id?[drag.at[0],.46,drag.at[1]]:holePoint(part.b);
     const m=a.map((v,i)=>(v+b[i])/2);
-    if(part.type==='W'){wire(o,a,b,'#51d0ae',.37);continue;}
+    if(part.type==='W'){
+      wire(o,a,b,'#51d0ae',.37);
+      o.feature('part-'+part.id,[m[0],m[1]+.37,m[2]],.13,{minRadius:5,kind:'part'});
+      continue;
+    }
     const [x,y,z]=m;
     if(part.type==='R'){
       const at=t=>a.map((v,i)=>v+(b[i]-v)*t+(i===1?.19:0));
       o.beam(a,at(.28),.038,'#b0c0c5');o.beam(at(.72),b,.038,'#b0c0c5');
       o.beam(at(.26),at(.74),.11,'#d8a97d');
-      for(const [t,color] of [[.33,'#9a573f'],[.43,'#362d37'],[.54,'#855441'],[.65,'#d0aa44']])o.beam(at(t),at(t+.035),.115,color);
+      const digits=['#29272a','#805235','#bd3838','#dd741c','#e7bf43','#47754a','#386ca4','#86618e','#858487','#eae8dc'];
+      const power=Math.floor(Math.log10(part.value))-1;
+      const pair=Math.round(part.value/10**power);
+      for(const [t,color] of [[.33,digits[Math.floor(pair/10)]],[.43,digits[pair%10]],[.54,digits[power]],[.65,'#d0aa44']])o.beam(at(t),at(t+.035),.115,color);
     }else if(part.type==='LED'){
       const color=(result.lamps?.[part.id]??0)>.001?'#ff794f':'#783844';
       o.beam(a,[x,y+.29,z],.035,'#aab8be');o.beam(b,[x,y+.28,z+.055],.035,'#aab8be');
