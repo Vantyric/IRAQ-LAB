@@ -1,0 +1,44 @@
+import {createServer} from 'node:http';
+import {readFile,stat} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {join} from 'node:path';
+
+const root=fileURLToPath(new URL('../dist/',import.meta.url));
+const types={'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.mjs':'text/javascript;charset=utf-8',
+  '.css':'text/css;charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.webmanifest':'application/manifest+json','.json':'application/json'};
+const policy="default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'";
+const school=process.env.IRAQ_LAB_SCHOOL==='1'?(await import('./school-api.mjs')).createSchool():null;
+export const server=createServer(async(req,res)=>{
+  res.setHeader('Content-Security-Policy',policy);
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
+  res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+  res.setHeader('Cache-Control','no-store');
+  const host=req.headers.host??'';
+  if(!/^(127\.0\.0\.1|localhost)(:\d{1,5})?$/.test(host)){res.writeHead(421).end('Local host required');return;}
+  const path=(req.url??'/').split('?')[0];
+  if(path.startsWith('/api/')){
+    if(school) {await school(req,res,path);return;}
+    res.writeHead(404,{'Content-Type':'application/json'}).end('{"error":"disabled"}');return;
+  }
+  if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405,{Allow:'GET, HEAD'}).end();return;}
+  const name=path==='/'?'index.html':path.slice(1);
+  const extension=name.slice(name.lastIndexOf('.'));
+  if(!/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.[a-z]+$/.test(name)||!Object.hasOwn(types,extension)){
+    res.writeHead(404).end('Not found');return;
+  }
+  try{
+    const file=join(root,name);
+    const buffer=await readFile(file);
+    res.writeHead(200,{'Content-Type':types[extension],'Content-Length':buffer.length});
+    res.end(req.method==='HEAD'?undefined:buffer);
+  }catch{res.writeHead(404).end('Not found');}
+});
+
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+  try{await stat(join(root,'index.html'));}
+  catch{console.error('Run npm run build first.');process.exit(1);}
+  const port=Number(process.env.IRAQ_LAB_PORT??4173);
+  server.listen(port,'127.0.0.1',()=>console.log('IRAQ LAB · http://127.0.0.1:'+server.address().port));
+}

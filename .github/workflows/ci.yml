@@ -1,0 +1,18 @@
+name: Local candidate checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/catalog-report.mjs > /tmp/iraq-lab-catalog.md
+      - run: diff -u docs/CATALOG.md /tmp/iraq-lab-catalog.md

@@ -1,4 +1,5 @@
 import {compile} from '../engine.mjs';
+import {levelFor} from './levels.mjs';
 
 export const localized = (ar, en) => ({ar, en});
 export function lab(id, ar, en, mark, color, domain, source) {
@@ -19,6 +20,11 @@ export function model(group, id, ar, en, fieldText, unit, formula, reference, sc
   return {
     group: group.id, id, title: localized(ar,en), fields, unit, formula, reference, calculate,
     scope: localized(...scope), source: options.source ?? group.source,
-    level: options.level ?? 'foundation', quiz: options.quiz, motion: options.motion
+    level: options.level ?? levelFor(id), quiz: options.quiz, motion: options.motion
   };
 }
+
+export const field = (key, ar, en, unit, min, max, step, value) =>
+  [key, ar, en, unit, [min,max,step,value].join(' ')].join('|');
+export const bind = group => (id, ar, en, fields, unit, formula, reference, arScope, enScope, options) =>
+  model(group, id, ar, en, fields.join(';'), unit, formula, reference, [arScope,enScope], options);

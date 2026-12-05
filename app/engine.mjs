@@ -90,7 +90,7 @@ export function samples(model, values, count = 64) {
   const field = model.fields[0];
   const size = field.step === 1 ? Math.min(count, field.max - field.min + 1) : count;
   return Array.from({length: size}, (_, index) => {
-    const sample = field.min + (field.max - field.min) * index / (size - 1);
+    const sample = index === size - 1 ? field.max : field.min + (field.max - field.min) * index / (size - 1);
     const x = field.step === 1 ? Math.round(sample) : sample;
     try {
       return {x, y: run(model, {...values, [field.key]: x})};
