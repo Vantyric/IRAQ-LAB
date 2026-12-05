@@ -1,0 +1,2 @@
+# IRAQ LAB
+Keep simulation functions independent of the browser. Add a source, units, valid domain and independent reference values for each catalog entry. Run npm test and npm run build. Keep Arabic and English navigation in parity and test RTL and LTR. Use local synthetic data for privacy and defensive cyber demonstrations. Publication requires explicit approval. Keep secrets and learners' data out of Git.
