@@ -9,14 +9,6 @@ export const scienceLocations={
 };
 const cyan='#78dedb',soft='#b4e0f3',ink='#102633',paper='#c0d3d5',lime='#7df5cb',gold='#ffc57c';
 const styleText={color:'#d3f4ed',size:11};
-function instrument(o,x,z,color,tag,value,w=1.6){
-  o.box(x,.25,z,w,.49,1.22,color);
-  o.box(x,.51,z-.03,w*.83,.07,.72,'#09212c');
-  o.box(x,.552,z,w*.8,.018,.66,'#163d4e');
-  o.label([x,.588,z],value,{color:lime,size:15});
-  o.label([x,.31,z+.64],tag,{color:'#edfbfc',size:8});
-  for(const dx of [-.33,.33])o.box(x+dx,.526,z+.47,.19,.046,.12,'#8299a3');
-}
 function shadow(o,x,z,r,d=r){
   o.face(Array.from({length:18},(_,i)=>[x+r*Math.cos(i*-Math.PI/9),.003,z+d*Math.sin(i*-Math.PI/9)]),'#182c36',.28);
 }
@@ -28,8 +20,13 @@ function bottle(o,x,z,color,cap,name){
   o.box(x,.61,z+.45,.61,.38,.046,'#e0e5e4');
   o.label([x,.7,z+.48],name,{color:'#143045',size:10});
 }
-export function scienceScene(state,drag,effect){
+export function scienceScene(state,drag,effect,hand){
   const o=world();room(o,'science');
+  const yaw=id=>(state.orientation?.[id]??0)*Math.PI/2;
+  if(hand){
+    const [x,y,z]=hand.at;
+    o.assets.push({id:'interaction-glove',at:[x+.41,y+.01,z+.58],yaw:-.45,grip:hand.grip,keep:true});
+  }
   const spot=(id,position,level=.2,radius=.7)=>o.feature(id,[position[0],level,position[1]],radius);
   for(const [id,color] of [['shelf','#385c6b'],['bench','#24575c'],['scale','#325268'],['hotplate','#384b59']]){
     const [x,z]=scienceLocations[id];
@@ -41,9 +38,8 @@ export function scienceScene(state,drag,effect){
   o.feature('tare',[sx+.63,.49,sz+.42],.13,{kind:'button'});
   o.feature('mass',[sx,.54,sz+.39],.26,{kind:'button'});
   const [hx,hz]=scienceLocations.hotplate;
-  instrument(o,hx,hz,'#829398','HOT PLATE',state.temperature+' °C',1.69);
-  o.feature('heat',[hx+.33,.55,hz+.47],.15,{kind:'button'});
-  o.rings(hx,.564,hz-.09,.56,.56,.046,'#30363c');
+  benchUnit(o,'hotplate',hx,hz,{text:state.temperature+' °C',line:'HEAT STEP +5 °C'});
+  o.feature('heat',[hx+.63,.50,hz+.43],.13,{kind:'button'});
   const [mx,mz]=scienceLocations.meter;
   benchUnit(o,'ph',mx,mz,state.last?.type==='ph'?state.last.value.toFixed(2)+' pH':'STANDBY');
   o.feature('ph-read',[mx+.56,.50,mz+.39],.15,{kind:'button'});
@@ -62,7 +58,14 @@ export function scienceScene(state,drag,effect){
       const at=([px,py,pz])=>[px*c-py*sn+x+(tx-x-.98)*slide,py*c+px*sn+1.47*lift,pz+z+(tz-z)*slide];
       for(const face of from.faces)o.face(face.vertices.map(at),face.color,face.alpha);
       if(progress>.22&&progress<.78)o.beam(at([0,1.54,0]),[tx,1.08+(state.beaker==='scale'?.62:0),tz],.029,material);
-    }else bottle(o,x,z,material,cap,name);
+    }else{
+      const local=world();
+      bottle(local,0,0,material,cap,name);
+      const angle=yaw(id),c=Math.cos(angle),sn=Math.sin(angle);
+      const rotate=([u,v,w])=>[x+u*c+w*sn,v,z+w*c-u*sn];
+      for(const f of local.faces)o.face(f.vertices.map(rotate),f.color,f.alpha);
+      for(const l of local.labels)o.labels.push({...l,at:rotate(l.at)});
+    }
     spot(id,[x,z],.87,.53);
   }
   const [rX,rZ]=scienceLocations.rack;
@@ -81,12 +84,15 @@ export function scienceScene(state,drag,effect){
     const proxy={...o,assets:{push:item=>o.assets.push({...item,at:[item.at[0],item.at[1]+base,item.at[2]]})},rings:(x,y,z,...args)=>o.rings(x,y+base,z,...args),box:(x,y,z,...args)=>o.box(x,y+base,z,...args)};
     beaker(proxy,bx,bz,.58,1.23,(state.sample+state.water+state.base)/40,fluid);
   }else beaker(o,bx,bz,.58,1.23,(state.sample+state.water+state.base)/40,fluid);
+  o.assets.find(a=>a.id==='beaker').yaw=yaw('beaker');
   spot('beaker',[bx,bz],.77+base,.67);
   const [flx,flz]=place('flask',state.accessories.flask==='bench'?[.77,.27]:state.accessories.flask==='rack'?[.75,-1.9]:[.95,-.8]);
   o.rings(flx,.06,flz,.47,.19,.94,'#a5dde0',{alpha:.42,open:true,sides:14});
   o.rings(flx,1,flz,.19,.18,.42,'#a5dde0',{alpha:.52,open:true,sides:14});spot('flask',[flx,flz],.67,.44);
+  o.box(flx+.36*Math.sin(yaw('flask')),.31,flz+.36*Math.cos(yaw('flask')),.18,.10,.03,'#d7e2df');
   const [tx,tz]=place('tube',state.accessories.tube==='bench'?[.62,1.75]:state.accessories.tube==='rack'?[.1,-1.95]:[1.5,-1.6]);
   o.rings(tx,.09,tz,.13,.13,1.22,'#b2d9ec',{alpha:.58,open:true,sides:10});spot('tube',[tx,tz],.7,.24);
+  o.box(tx+.13*Math.sin(yaw('tube')),.93,tz+.13*Math.cos(yaw('tube')),.10,.12,.02,'#c4d3c8');
   const [px,pz]=place('pipette',scienceLocations.pipette);
   o.beam([px-.73,.17,pz+.2],[px+.74,.17,pz-.27],.068,state.contents==='sample'?'#f2be61':'#c3e2e5');
   o.beam([px+.46,.17,pz-.18],[px+.86,.17,pz-.31],.144,'#4c8e99');spot('pipette',[px,pz],.2,.53);

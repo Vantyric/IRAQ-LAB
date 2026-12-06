@@ -1,5 +1,6 @@
 // Original procedural assets, in bench scene units. Coordinates are local to each instrument.
 export const catalog={
+  hotplate:{name:'Digital Hot Plate',width:1.69},
   generator:{name:'Function Generator',width:2.38},
   supply:{name:'DC Bench Supply',width:2.28,accent:'#385e6e',port:'OUTPUT'},
   meter:{name:'Digital Multimeter',width:2.36,accent:'#bf8231',port:'COM / VΩ'},

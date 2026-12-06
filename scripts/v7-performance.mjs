@@ -57,10 +57,9 @@ function seed(count){
 async function setupAction(){
   await page.addInitScript(()=>{
     const context=HTMLCanvasElement.prototype.getContext;
-    Object.defineProperty(window,'testWebGLContexts',{value:[]});
     HTMLCanvasElement.prototype.getContext=function(type,...args){
       const gl=context.call(this,type,...args);
-      if(type==='webgl2'&&gl&&!window.testWebGLContexts.includes(gl))window.testWebGLContexts.push(gl);
+      if(type==='webgl2'&&gl)window.testWebGLContext=new WeakRef(gl);
       return gl;
     };
     const seed=sessionStorage.getItem('performance-board');
@@ -92,7 +91,7 @@ try{
     console.log('extra jumpers',count,JSON.stringify(await orbit()));
   }
   const available=await page.evaluate(()=>{
-    const ext=window.testWebGLContexts.at(-1)?.getExtension('WEBGL_lose_context');
+    const ext=window.testWebGLContext?.deref()?.getExtension('WEBGL_lose_context');
     if(!ext)return false;
     ext.loseContext();setTimeout(()=>ext.restoreContext(),1000);return true;
   });
@@ -109,7 +108,7 @@ try{
     do{
       for(const lab of ['circuit','science']){
         await enter(current,lab);
-        await page.locator('.im-camera select').selectOption(String(laps%4));
+        await page.locator('.im-camera select').selectOption(String((laps+Math.floor(laps/2))%4));
         const report=await orbit(4500);
         console.log('soak',lab,++laps,Math.round((Date.now()-begin)/1000),JSON.stringify(report));
       }

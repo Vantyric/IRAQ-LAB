@@ -104,3 +104,14 @@ test('RLC probe agrees with the impedance-divider reference',()=>{
   const expected=resistance/Math.hypot(resistance,reactance)/Math.sqrt(2);
   assert.ok(Math.abs(output-expected)<1e-9);
 });
+
+test('the rotated vessel and its fill survive restoration as independent state',()=>{
+  const state={...scienceStart(),guided:false,ppe:true,beaker:'bench'};
+  const again=applyScience(state,{kind:'rotate',tool:'beaker'}).state;
+  const filled=applyScience(again,{kind:'pour',tool:'water',target:'beaker'}).state;
+  const restored=verifyScience(JSON.parse(JSON.stringify(filled)));
+  assert.equal(restored.orientation.beaker,1);
+  assert.equal(restored.water,10);
+  assert.equal(restored.bottles.water,90);
+  assert.throws(()=>verifyScience({...restored,orientation:{beaker:10}}));
+});

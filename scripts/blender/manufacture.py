@@ -46,7 +46,7 @@ def run(kind):
    box('Etched graduation',(0,.13+i*.12,.57),(.14 if i%2 else .24,.009,.006),white,.002)
    if i%2==0:text(str(i*5),( .23,.12+i*.12,.575),.055,white,True)
  else:
-  w=2.38 if kind=='generator' else 2.05 if kind=='scope' else 2.28 if kind=='supply' else 1.6 if kind=='ph' else 1.72 if kind=='balance' else 1.9
+  w=1.69 if kind=='hotplate' else 2.38 if kind=='generator' else 2.05 if kind=='scope' else 2.28 if kind=='supply' else 1.6 if kind=='ph' else 1.72 if kind=='balance' else 1.9
   height=1.4 if kind=='scope' else .95 if kind in ['supply','generator'] else .40
   depth=1.35 if kind!='meter' else 1.85
   enclosure=blue if kind=='meter' else dark if kind=='scope' else white
@@ -65,6 +65,16 @@ def run(kind):
     for z in (-.60,-.40,-.20,0,.20,.40,.60):box('Grip rib',(x,.44,z),(.15,.026,.033),rubber,.008)
   if kind=='ph':
    box('Sealed faceplate',(0,.422,0),(w-.14,.032,depth-.14),blue,.036)
+  if kind=='hotplate':
+   box('Insulated thermal housing',(0,.24,0),(w+.07,.30,1.41),dark,.061)
+   plate=mat('Anodized heating disc',(.079,.098,.105),.34,.51)
+   cyl('Thermal plate',(0,.50,-.25),.49,.07,plate)
+   for i in range(3):
+    bpy.ops.mesh.primitive_torus_add(location=pos((0,.536,-.25)),major_radius=.44-i*.085,
+                                    minor_radius=.004,major_segments=64,minor_segments=8)
+    ring=bpy.context.object
+    ring.name='Etched heat zone'
+    ring.data.materials.append(dark)
   if kind=='balance':box('Metal load cell chassis',(0,.17,0),(w+.06,.15,depth+.035),silver,.048)
   for x in [-w/2+.16,w/2-.16]:
    for z in [-depth/2+.16,depth/2-.16]:box('Anti slip foot',(x,.05,z),(.22,.10,.26),rubber,.035)
@@ -114,6 +124,8 @@ def run(kind):
     for i,mark in enumerate(['V','A','Ω']):
      t=math.pi*(.25+i*.5)
      text(mark,(.3+.25*math.cos(t),.455,-.24+.25*math.sin(t)),.066,white)
+   elif kind=='hotplate':
+    box('Temperature step key',(.63,.46,.43),(.18,.069,.17),red,.018)['control']='heat'
    else:
     box('Read key',(.56,.46,.39),(.22,.056,.15),dark,.016)['control']='ph-read'
   for i in range(9):box('Vent slot',(-w/2+.10,.20+i*.055,-.18),(.012,.021,.39),dark,.006)
@@ -131,4 +143,4 @@ def run(kind):
  bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT,'assets/blender',kind+'.blend'))
  bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT,'public/assets/models',kind+'.glb'),export_format='GLB',export_apply=True,export_extras=True)
 if __name__=='__main__':
- for kind in ['scope','supply','meter','ph','balance','beaker','generator']:run(kind)
+ for kind in ['scope','supply','meter','ph','balance','beaker','generator','hotplate']:run(kind)

@@ -125,16 +125,21 @@ export function renderThree(canvas,ctx,out,view,lamp){
   const key=item.instance??item.id;keys.add(key);
   let model=r.models.get(key);
   if(!model){
-   model={};r.models.set(key,model);const start=performance.now();
+   model={keep:item.keep};r.models.set(key,model);const start=performance.now();
    r.loader.load('./assets/'+(item.location??'models')+'/'+item.id+'.glb',gltf=>{
     if(r.disposed){release(gltf.scene);return;}
     model.root=gltf.scene;model.ms=performance.now()-start;
-    model.controls=new Map();model.triangles=0;
+    model.controls=new Map();model.fingers=[];model.triangles=0;
     model.root.traverse(o=>{
+     if(o.userData.handJoint)model.fingers.push({mesh:o,rest:o.quaternion.clone()});
      if(o.userData.control)model.controls.set(o.userData.control,{mesh:o,rest:o.quaternion.clone()});
      if(o.isMesh){
       model.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;
       o.castShadow=!o.material.transmission;o.receiveShadow=true;
+      if(o.material.isMeshPhysicalMaterial&&o.material.transmission){
+       o.material.thickness=.042;o.material.attenuationDistance=3.2;
+       o.material.attenuationColor.set('#d9f4f3');
+      }
      }
     });
     model.display=item.axis?mountDisplay(model.root,item.axis):null;
@@ -147,13 +152,18 @@ export function renderThree(canvas,ctx,out,view,lamp){
    model.root.position.copy(r.transform);
    model.root.rotation.set(0,item.yaw??0,item.tilt??0);
    updateDisplay(model.display,item.display);
+   for(const {mesh,rest} of model.fingers){mesh.quaternion.copy(rest);mesh.rotateX((item.grip??0)*.64);}
    for(const [id,{mesh,rest}] of model.controls){
     mesh.quaternion.copy(rest);
     if(item.dials?.[id]!==undefined)mesh.rotateZ(item.dials[id]);
    }
   }
  }
- for(const [key,model] of r.models)if(model.root&&!keys.has(key)){release(model.root);r.assets.remove(model.root);r.models.delete(key);renderer.shadowMap.needsUpdate=true;}
+ for(const [key,model] of r.models)if(model.root&&!keys.has(key)&&model.root.visible){
+  if(model.keep)model.root.visible=false;
+  else{release(model.root);r.assets.remove(model.root);r.models.delete(key);}
+  renderer.shadowMap.needsUpdate=true;
+ }
  r.features=out.features;
  renderer.render(scene,camera);ctx.drawImage(renderer.domElement,0,0);
  canvas.dataset.engine='Three.js r180';

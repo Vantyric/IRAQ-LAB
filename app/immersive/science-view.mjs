@@ -44,7 +44,11 @@ export function scienceView(ctx){
     history.push(state);future=[];state=scienceStart(id);held=null;nextError=null;refresh();
   });
   const stage=createStage({id:'science',title:t('منظر من داخل مختبر العلوم','Science workbench scene'),
-    scene:({drag})=>scienceScene(state,drag,effect),reduced:ctx.data.reduced,
+    scene:({drag,hand})=>scienceScene(state,drag,effect,hand),reduced:ctx.data.reduced,
+    onRotate(){
+      if(held&&['beaker','sample','water','base','flask','tube'].includes(held))dispatch({kind:'rotate',tool:held});
+      else stage.message(t('اختَر وعاءً على الطاولة أولاً.','Select a vessel on the bench first.'));
+    },
     canDrag:id=>Object.hasOwn(targets,id),
     targetFor:(tool,id)=>targets[tool]?.includes(id),
     describe(id){

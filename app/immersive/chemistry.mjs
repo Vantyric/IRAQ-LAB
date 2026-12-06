@@ -52,7 +52,7 @@ export const scienceError={
   target:['الأداة والمحطة ما يشتغلن سويّة. اختَر موضعاً مناسباً.','This tool cannot be used at that station. Choose a compatible target.'],
   order:['الإجراء خارج ترتيب التجربة. نفّذ الخطوة المضيئة أولاً.','This action is out of sequence. Follow the highlighted step first.']
 };
-const ppeFree=new Set(['gloves','cool','empty','mode','parking']);
+const ppeFree=new Set(['gloves','cool','empty','mode','parking','rotate']);
 export const bottleCapacity=100;
 const sources=['sample','water','base'];
 const freshBottles=()=>Object.fromEntries(sources.map(id=>[id,bottleCapacity]));
@@ -89,6 +89,10 @@ export function applyScience(previous,action){
   switch(kind){
     case 'mode':s.guided=action.guided===true;return {state:s};
     case 'gloves':event='ppe';perform=()=>{s.ppe=true;};break;
+    case 'rotate':
+      if(!['beaker','sample','water','base','flask','tube'].includes(tool))return reject('target');
+      s.orientation={...s.orientation,[tool]:((s.orientation?.[tool]??0)+1)%4};
+      return {state:s};
     case 'box':perform=()=>{s.box=!s.box;};break;
     case 'parking':if(!['flask','tube'].includes(tool)||!['shelf','bench','rack'].includes(target))return reject('target');
       perform=()=>{s.accessories[tool]=target;};break;
@@ -160,6 +164,13 @@ export function verifyScience(s){
      !['flask','tube'].every(key=>['shelf','bench','rack'].includes(s.accessories?.[key])))throw new Error('science session');
   const bottles=s.bottles??freshBottles();
   if(!sources.every(id=>Number.isInteger(bottles[id])&&bottles[id]>=0&&bottles[id]<=bottleCapacity&&bottles[id]%10===0))throw new Error('stock');
+  const orientation={};
+  for(const id of ['beaker','sample','water','base','flask','tube']){
+    const angle=s.orientation?.[id];
+    if(angle===undefined)continue;
+    if(!Number.isInteger(angle)||angle<0||angle>3)throw new Error('tool orientation');
+    orientation[id]=angle;
+  }
   const allowed=scienceTasks[s.task].steps.map(step=>step[0]);
   if(!Array.isArray(s.completed)||s.completed.length>allowed.length||s.completed.some((x,i)=>x!==allowed[i])||
      !Array.isArray(s.errors)||s.errors.length>40||s.errors.some(err=>!Object.hasOwn(scienceError,err))||
@@ -171,7 +182,7 @@ export function verifyScience(s){
       throw new Error('measurement');
     return {type:row.type,value:row.value,unit:row.unit,...(extra?{volume:row.volume,temperature:row.temperature}:{})};
   };
-  return {bottles:Object.fromEntries(sources.map(id=>[id,bottles[id]])),task:s.task,guided:s.guided,ppe:s.ppe,beaker:s.beaker,accessories:{flask:s.accessories.flask,tube:s.accessories.tube},box:s.box,
+  return {...(Object.keys(orientation).length?{orientation}:{}),bottles:Object.fromEntries(sources.map(id=>[id,bottles[id]])),task:s.task,guided:s.guided,ppe:s.ppe,beaker:s.beaker,accessories:{flask:s.accessories.flask,tube:s.accessories.tube},box:s.box,
     sample:s.sample,base:s.base??0,water:s.water,temperature:s.temperature,tare:s.tare,contents:s.contents,residue:s.residue===true?'sample':s.residue,probe:s.probe,
     last:s.last===null?null:measurement(s.last),completed:[...s.completed],errors:[...s.errors],readings:s.readings.map(row=>measurement(row,true))};
 }

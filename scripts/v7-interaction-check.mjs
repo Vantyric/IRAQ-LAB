@@ -97,7 +97,7 @@ try{
   await click(point('scope'));
   await screenshot('V7-generator-measured');
   console.log(engine,'circuit built on canvas, V measured, dial dragged, session restored and generator tested');
-  await enter('science',4);
+  await enter('science',5);
   await screenshot('V7-science');
   const s=scienceScene(lab);
   const tool=id=>s.features.find(f=>f.id===id).at;
@@ -119,8 +119,37 @@ try{
   await drag(tool('water'),vessel);
   await gauge('حجم الكأس','30');
   await screenshot('V7-science-pour');
+  await page.getByRole('button',{name:'اليد الافتراضية',exact:true}).click();
+  await page.mouse.move(...await position(vessel));
+  await page.mouse.down();
+  await page.waitForFunction(()=>JSON.parse(document.querySelector('.im-canvas').dataset.renderInfo).loaded>=6);
+  await screenshot('V7-science-hand');
+  await page.mouse.up();
+  await page.getByRole('button',{name:'دوّر الأداة',exact:true}).click();
+  await page.locator('.im-hud [aria-expanded]').click();
+  await page.getByRole('button',{name:'احفظ الجلسة'}).click();
+  const savedScience=await page.evaluate(()=>JSON.parse(localStorage.getItem('iraq-lab:v1')).immersive.science);
+  assert.equal(savedScience.orientation.beaker,1);
+  assert.equal(savedScience.bottles.water,80);
+  await page.locator('.im-hud [aria-expanded]').click();
+  await page.getByRole('button',{name:'منظور الطالب',exact:true}).click();
+  await page.keyboard.down('KeyA');await page.waitForTimeout(360);await page.keyboard.up('KeyA');
+  await screenshot('V7-science-first-person');
   console.log(engine,'science performed with pointer, error corrected, pH measured, bottle poured');
   assert.deepEqual(errors,[]);
+  if(output){
+    await page.goto(origin+'/#immersive/gallery');
+    await page.getByRole('heading',{name:'3D Asset Gallery'}).waitFor();
+    for(const id of ['supply','meter','scope','generator','ph','balance','beaker','hotplate']){
+      await page.locator('select').selectOption(id);
+      await page.waitForFunction(()=>JSON.parse(document.querySelector('.im-canvas').dataset.renderInfo||'{}').loaded===1);
+      await page.waitForTimeout(160);
+      await page.locator('.im-canvas').screenshot({path:output+'/'+id+'.png'});
+    }
+  }
 }finally{
-  await page.close();await browser.close();
+  const video=page.video();
+  await page.close();
+  if(video&&output)await video.saveAs(output+'/V7-operation.webm');
+  await browser.close();
 }

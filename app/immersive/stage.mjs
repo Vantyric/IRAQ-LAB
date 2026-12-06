@@ -2,9 +2,11 @@ import {pickThree} from './three-renderer.mjs';
 import {camera,drawSpace} from './space.mjs';
 import {el,button,lang,notify,download} from '../ui.mjs';
 
-export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,reduced,onAdjust,onDelete,describe}){
+export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,reduced,onAdjust,onDelete,describe,onRotate}){
   const options={yaw:.28,pitch:.59,zoom:1,target:[0,.48,0]};
-  let pending=false,points=[],drag=null,hot=null,position=null,frame=0,measurements=[],showFlat=false,pan=false,cached=null;
+  let pending=false,points=[],drag=null,hot=null,position=null,frame=0,measurements=[],showFlat=false,pan=false,cached=null,hand=null,handEnabled=false;
+  const walkingKeys=new Set();
+  let walkFrame=0,walkTime=0;
   const canvas=el('canvas',{class:'im-canvas',width:1140,height:590,role:'img','aria-label':title,
     'data-testid':id+'-scene'});
   const viewport=el('div',{class:'im-viewport'},canvas);
@@ -42,7 +44,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     if(!canvas.isConnected&&frame)return;
     const start=performance.now();
     if(!context){canvas.hidden=true;hint.textContent=lang('استخدم أزرار الأدوات والمواقع أدناه.','Use the tools and locations below.');return;}
-    const out=cached??=scene({hot,drag:drag?.active&&drag.id!=='pan'&&!drag.adjust?{id:drag.id,at:drag.at,delta:drag.delta}:null});
+    const out=cached??=scene({hot,hand,drag:drag?.active&&drag.id!=='pan'&&!drag.adjust?{id:drag.id,at:drag.at,delta:drag.delta}:null});
     points=showFlat?flat(out):drawSpace(canvas,out,options,position,hot,focus);
     measurements.push(performance.now()-start);
     if(measurements.length>90)measurements.shift();
@@ -69,6 +71,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     const [x,y]=coords(event),item=pick(x,y);
     const id=pan||event.shiftKey||event.button===1?'pan':item?.id;
     canvas.focus({preventScroll:true});
+    if(handEnabled&&item&&id!=='pan'){hand={at:item.at,grip:.72};render(true);}
     drag={id,origin:[x,y],previous:[x,y],active:false,item,adjust:item?.kind==='dial'&&id!=='pan'};
     canvas.setPointerCapture(event.pointerId);
   });
@@ -84,6 +87,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
         if(delta!==(drag.delta??0)){onAdjust?.(drag.id,delta-(drag.delta??0));drag.delta=delta;}
       }else{
         drag.at=land(x,y);drag.delta=(drag.origin[1]-y)/100;
+        if(hand)hand={at:[drag.at[0],.55,drag.at[1]],grip:1};
       }
       drag.previous=[x,y];
     }
@@ -98,7 +102,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
   canvas.addEventListener('pointerup',event=>{
     if(!drag)return;
     const [x,y]=coords(event),current=drag;
-    drag=null;
+    drag=null;hand=null;
     if(current.active&&!current.adjust&&current.id!=='pan'){
       const direct=pick(x,y-floatOffset(current.id),item=>item.id!==current.id&&targetFor(current.id,item.id))||
         pick(x,y,item=>item.id!==current.id&&targetFor(current.id,item.id));
@@ -120,7 +124,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     const [x,y]=coords(event);
     onDrop('palette:'+item,pick(x,y,hit=>hit.kind==='hole')?.id,land(x,y));
   });
-  canvas.addEventListener('pointercancel',()=>{drag=null;render(true);});
+  canvas.addEventListener('pointercancel',()=>{drag=null;hand=null;render(true);});
   canvas.addEventListener('pointerleave',()=>{if(!drag){hot=null;hint.textContent=initialHint;render(true);}});
   const shift=button(lang('حرّك الكاميرا','Pan camera'),()=>{
     pan=!pan;shift.setAttribute('aria-pressed',String(pan));
@@ -145,20 +149,38 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     showFlat=!showFlat;measurements=[];flatButton.setAttribute('aria-pressed',String(showFlat));render();
   },'im-btn',{'aria-label':lang('بدّل إلى مخطط 2D','Toggle 2D map'),'aria-pressed':'false'});
   canvas.tabIndex=0;
+  const steps={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
+    KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0]};
+  function walkAt(now){
+    walkFrame=0;
+    if(!options.walk||!walkingKeys.size||!canvas.isConnected){walkTime=0;return;}
+    const distance=Math.min(50,walkTime?now-walkTime:16)*.0028;
+    walkTime=now;
+    const [dx,dz]=[...walkingKeys].reduce(([x,z],key)=>[x+steps[key][0],z+steps[key][1]],[0,0]);
+    const scale=distance/(Math.hypot(dx,dz)||1),c=Math.cos(options.yaw),s=Math.sin(options.yaw);
+    options.walk[0]=clamp(options.walk[0]+(dx*c+dz*s)*scale,-7,7);
+    options.walk[2]=clamp(options.walk[2]+(-dx*s+dz*c)*scale,4.7,9);
+    render();walkFrame=requestAnimationFrame(walkAt);
+  }
   canvas.addEventListener('keydown',event=>{
     if(['Delete','Backspace'].includes(event.key)&&onDelete){event.preventDefault();onDelete();return;}
+    if(event.code==='KeyR'&&onRotate){event.preventDefault();onRotate();return;}
     if(event.key==='Escape'){pan=false;shift.setAttribute('aria-pressed','false');return;}
-    if(!options.walk)return;
-    const step={ArrowUp:[0,-.28],ArrowDown:[0,.28],ArrowLeft:[-.28,0],ArrowRight:[.28,0]}[event.key];
-    if(!step)return;event.preventDefault();
-    const [x,z]=step;options.walk[0]=clamp(options.walk[0]+x*Math.cos(options.yaw)+z*Math.sin(options.yaw),-7,7);
-    options.walk[2]=clamp(options.walk[2]-x*Math.sin(options.yaw)+z*Math.cos(options.yaw),4.7,9);render();
+    const code=steps[event.code]?event.code:event.key;
+    if(!options.walk||!steps[code])return;
+    event.preventDefault();walkingKeys.add(code);
+    if(!walkFrame)walkFrame=requestAnimationFrame(walkAt);
   });
+  canvas.addEventListener('keyup',event=>walkingKeys.delete(steps[event.code]?event.code:event.key));
+  canvas.addEventListener('blur',()=>walkingKeys.clear());
+  const handButton=id==='science'?button(lang('اليد الافتراضية','Virtual hand'),()=>{
+    handEnabled=!handEnabled;hand=null;handButton.setAttribute('aria-pressed',String(handEnabled));render(true);
+  },'im-btn',{'aria-pressed':'false'}):null;
   canvas.addEventListener('wheel',event=>{
     if(options.walk)return;event.preventDefault();options.zoom=clamp(options.zoom-event.deltaY*.001,.65,3.8);render();
   },{passive:false});
   const actions=el('div',{class:'im-camera'},
-    shift,button(lang('منظور الطالب','First person'),()=>{options.walk=[0,2.9,7.8];options.yaw=0;options.pitch=.28;pan=false;shift.setAttribute('aria-pressed','false');canvas.focus();hint.textContent=lang('تحرك بالأسهم واسحب للنظر','Walk with arrows and drag to look');render();},'im-btn'),button(lang('فحص قريب','Inspect'),()=>{options.walk=null;const point=points.find(p=>p.id===position)||points.find(p=>p.id===(id==='science'?'beaker':'A30'));if(point)options.target=point.at.slice();options.zoom=id==='circuit'?3.0:2.2;render();},'im-btn'),button(lang('من الأعلى','Top view'),()=>{options.walk=null;options.yaw=0;options.pitch=1.29;render();},'im-btn'),
+    shift,handButton,onRotate?button(lang('دوّر الأداة','Rotate tool'),onRotate,'im-btn'):null,button(lang('منظور الطالب','First person'),()=>{options.walk=[0,2.9,7.8];options.yaw=0;options.pitch=.28;pan=false;shift.setAttribute('aria-pressed','false');canvas.focus();hint.textContent=lang('تحرك بالأسهم واسحب للنظر','Walk with arrows and drag to look');render();},'im-btn'),button(lang('فحص قريب','Inspect'),()=>{options.walk=null;const point=points.find(p=>p.id===position)||points.find(p=>p.id===(id==='science'?'beaker':'A30'));if(point)options.target=point.at.slice();options.zoom=id==='circuit'?3.0:2.2;render();},'im-btn'),button(lang('من الأعلى','Top view'),()=>{options.walk=null;options.yaw=0;options.pitch=1.29;render();},'im-btn'),
     button('＋',()=>{options.zoom=clamp(options.zoom+.13,.65,3);render();},'im-btn',{'aria-label':lang('قرّب','Zoom in')}),
     button('−',()=>{options.zoom=clamp(options.zoom-.13,.65,3);render();},'im-btn',{'aria-label':lang('بعّد','Zoom out')}),
     button(lang('أعد المنظر','Reset view'),reset,'im-btn'),quality,flatButton,
