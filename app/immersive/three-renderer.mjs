@@ -1,9 +1,14 @@
+import {mountDisplay,updateDisplay} from './displays.mjs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 const instances=new Map();
 function release(root){
- root.traverse(o=>{o.geometry?.dispose();for(const m of [o.material].flat().filter(Boolean))m.dispose();});
+ root.traverse(o=>{
+  o.geometry?.dispose();
+  if(o.isInstancedMesh)o.dispose();
+  for(const m of [o.material].flat().filter(Boolean)){m.map?.dispose();m.dispose();}
+ });
 }
 function sockets(faces){
  const vertices=[],colors=[];
@@ -34,7 +39,7 @@ function sockets(faces){
 }
 function create(target){
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false});
- renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+ renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.94;
  const scene=new T.Scene();scene.background=new T.Color('#cedcdd');
  const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment(),environment=pmrem.fromScene(room);
@@ -45,19 +50,31 @@ function create(target){
  sun.shadow.bias=-.0005;scene.add(sun);
  const dynamic=new T.Group(),assets=new T.Group();scene.add(dynamic,assets);
  const camera=new T.PerspectiveCamera(),loader=new GLTFLoader();
- const value={renderer,scene,camera,dynamic,assets,loader,environment,sun,models:new Map(),signature:null,failures:[],frames:0};
+ const value={renderer,scene,camera,dynamic,assets,loader,environment,sun,models:new Map(),raycaster:new T.Raycaster(),transform:new T.Vector3(),previousFaces:null,signature:null,failures:[],frames:0};
+ renderer.domElement.addEventListener('webglcontextlost',event=>{
+  event.preventDefault();
+  value.lost=true;target.dispatchEvent(new Event('assetready'));
+ });
+ renderer.domElement.addEventListener('webglcontextrestored',()=>{
+  // Build a fresh PMREM and texture set in the restored context.
+  dispose(target,value);
+  target.dispatchEvent(new Event('assetready'));
+ });
  instances.set(target,value);return value;
 }
+function dispose(canvas,r){
+ r.disposed=true;instances.delete(canvas);
+ release(r.scene);r.sun.shadow.dispose();r.environment.dispose();r.renderer.dispose();r.renderer.forceContextLoss();
+}
 export function disposeDetached(){
- for(const [canvas,r] of instances)if(!canvas.isConnected){
-  release(r.scene);r.environment.dispose();r.renderer.dispose();r.renderer.forceContextLoss();r.disposed=true;instances.delete(canvas);
- }
+ for(const [canvas,r] of instances)if(!canvas.isConnected)dispose(canvas,r);
 }
 if(typeof window!=='undefined')window.addEventListener('hashchange',()=>setTimeout(disposeDetached,250));
 export function renderThree(canvas,ctx,out,view,lamp){
  let r=instances.get(canvas);
  if(!r){try{r=create(canvas);}catch{canvas.dataset.engine="2D fallback";return false;}}
  const {renderer,scene,camera}=r;
+ if(r.lost){canvas.dataset.engine='2D fallback';return false;}
  const begin=performance.now();
  if(renderer.domElement.width!==canvas.width||renderer.domElement.height!==canvas.height)renderer.setSize(canvas.width,canvas.height,false);
  camera.fov=T.MathUtils.radToDeg(2*Math.atan(canvas.height/(1.96*canvas.width)));
@@ -66,10 +83,19 @@ export function renderThree(canvas,ctx,out,view,lamp){
  camera.projectionMatrix.elements[9]=-.02;camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
  camera.position.fromArray(view.eye);camera.up.fromArray(view.axes.upAxis);
  camera.lookAt(new T.Vector3().fromArray(view.eye).add(new T.Vector3().fromArray(view.axes.forwardAxis)));
- if(lamp)r.sun.position.set(lamp[0]*9,lamp[1]*9,lamp[2]*9);
- const signature=JSON.stringify(out.faces);
+ if(canvas.dataset.quality==='0'){
+  renderer.shadowMap.enabled=false;
+  r.sun.castShadow=false;
+ }else if(!r.sun.castShadow){
+  renderer.shadowMap.enabled=true;r.sun.castShadow=true;renderer.shadowMap.needsUpdate=true;
+ }
+ if(lamp&&lamp.join(',')!==r.lamp){
+  r.lamp=lamp.join(',');r.sun.position.set(lamp[0]*9,lamp[1]*9,lamp[2]*9);renderer.shadowMap.needsUpdate=true;
+ }
+ const signature=out.faces===r.previousFaces?r.signature:JSON.stringify(out.faces);
+ r.previousFaces=out.faces;
  if(signature!==r.signature){
-  release(r.dynamic);r.dynamic.clear();r.signature=signature;
+  release(r.dynamic);r.dynamic.clear();r.signature=signature;renderer.shadowMap.needsUpdate=true;
   const groups=new Map();
   const holes=out.faces.filter(f=>f.socket);
   if(holes.length)r.dynamic.add(sockets(holes));
@@ -103,24 +129,47 @@ export function renderThree(canvas,ctx,out,view,lamp){
    r.loader.load('./assets/'+(item.location??'models')+'/'+item.id+'.glb',gltf=>{
     if(r.disposed){release(gltf.scene);return;}
     model.root=gltf.scene;model.ms=performance.now()-start;
-    model.root.position.fromArray(item.at);model.root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+    model.controls=new Map();model.triangles=0;
+    model.root.traverse(o=>{
+     if(o.userData.control)model.controls.set(o.userData.control,{mesh:o,rest:o.quaternion.clone()});
+     if(o.isMesh){
+      model.triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;
+      o.castShadow=!o.material.transmission;o.receiveShadow=true;
+     }
+    });
+    model.display=item.axis?mountDisplay(model.root,item.axis):null;
+    renderer.shadowMap.needsUpdate=true;
     r.assets.add(model.root);canvas.dispatchEvent(new Event('assetready'));
    },undefined,error=>{r.failures.push(item.id+': '+error.message);canvas.dispatchEvent(new Event('assetready'));});
   }
-  if(model.root){model.root.visible=true;model.root.position.fromArray(item.at);}
+  if(model.root){
+   if(!model.root.position.equals(r.transform.fromArray(item.at)))renderer.shadowMap.needsUpdate=true;
+   model.root.position.copy(r.transform);
+   model.root.rotation.set(0,item.yaw??0,item.tilt??0);
+   updateDisplay(model.display,item.display);
+   for(const [id,{mesh,rest}] of model.controls){
+    mesh.quaternion.copy(rest);
+    if(item.dials?.[id]!==undefined)mesh.rotateZ(item.dials[id]);
+   }
+  }
  }
- for(const [key,model] of r.models)if(model.root&&!keys.has(key)){release(model.root);r.assets.remove(model.root);r.models.delete(key);}
+ for(const [key,model] of r.models)if(model.root&&!keys.has(key)){release(model.root);r.assets.remove(model.root);r.models.delete(key);renderer.shadowMap.needsUpdate=true;}
  r.features=out.features;
  renderer.render(scene,camera);ctx.drawImage(renderer.domElement,0,0);
  canvas.dataset.engine='Three.js r180';
- canvas.dataset.renderInfo=JSON.stringify({frames:++r.frames,cpuMs:performance.now()-begin,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,assetTriangles:[...r.models.values()].filter(m=>m.root).map(m=>{let n=0;m.root.traverse(o=>{if(o.isMesh)n+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});return n;}),loaded:[...r.models.values()].filter(m=>m.root).length,loadMs:[...r.models.values()].map(m=>m.ms).filter(Boolean),errors:r.failures});
+ canvas.dataset.renderInfo=JSON.stringify({frames:++r.frames,cpuMs:performance.now()-begin,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,assetTriangles:[...r.models.values()].filter(m=>m.root).map(m=>m.triangles),loaded:[...r.models.values()].filter(m=>m.root).length,loadMs:[...r.models.values()].map(m=>m.ms).filter(Boolean),errors:r.failures});
  return true;
 }
 
 export function pickThree(canvas,x,y,allowed){
  const r=instances.get(canvas);if(!r)return null;
- const raycaster=new T.Raycaster();
+ const raycaster=r.raycaster;
  raycaster.setFromCamera(new T.Vector2(x/canvas.width*2-1,1-y/canvas.height*2),r.camera);
+ const active=new Map(r.features.filter(allowed).map(f=>[f.id,f]));
+ const meshes=[];
+ for(const model of r.models.values())for(const [id,control] of model.controls??[])if(active.has(id))meshes.push(control.mesh);
+ const direct=raycaster.intersectObjects(meshes,false)[0];
+ if(direct)return active.get(direct.object.userData.control);
  const point=new T.Vector3();
  let selected=null,distance=Infinity;
  for(const f of r.features??[]){

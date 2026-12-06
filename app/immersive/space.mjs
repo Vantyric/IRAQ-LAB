@@ -59,7 +59,7 @@ export function world(){
   return {wires,assets,faces,features,labels,box,rings,beam,face,label,feature};
 }
 export function room(out,track){
-  if(track==='science')out.assets.push({id:'wet-room',location:'environments',at:[-7.15,0,-3.8]});
+  if(track==='science')out.assets.push({id:'wet-room',location:'environments',at:[-5.4,-.36,-5.75]});
   // Architectural shell extends beyond the orbiting workbench.
   out.box(0,-2.4,-2,55,.22,38,'#a4b1ac');
   out.box(0,3.2,-8,42,11,.25,'#d0dcd6');
@@ -77,6 +77,12 @@ export function room(out,track){
   out.box(-5.65,-1.35,3.6,3.4,1.55,.66,'#142a35');
   out.box(5.65,-1.35,3.6,3.4,1.55,.66,'#142a35');
   for(const x of [-7,-5.8,-4.6,4.6,5.8,7])out.box(x,-1.13,3.95,.5,.072,.06,'#597480');
+  if(track==='science'){
+    out.box(0,2.2,-6.45,16.5,4.4,.19,'#b6cbc7');
+    out.box(3.65,2.3,-6.32,4.1,.70,.05,'#24434a');
+    out.label([3.65,2.3,-6.28],'IRAQ LAB / SAMPLE PREPARATION',{color:'#cdeede',size:13});
+    return;
+  }
   out.box(0,2.22,-4.26,16.5,4.45,.32,'#334f60');
   for(let i=0;i<8;i++)out.box(i*2-7,2.25,-4.06,1.98,3.8,.03,tile[i%2]);
   out.box(0,3.72,-3.89,14.8,.14,.1,'#f8f7dd');

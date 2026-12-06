@@ -1,11 +1,11 @@
 import {benchUnit,beaker} from '../assets/instruments.mjs';
 import {world,room,wire} from './space.mjs';
-import {holes,letters,group} from './breadboard.mjs';
+import {holes,letters,group,defaultSignal} from './breadboard.mjs';
 import {scaleValue} from './chemistry.mjs';
 export const scienceLocations={
   water:[-6.35,-1.6],sample:[-5.10,-1.53],base:[-3.85,-1.5],rinse:[-2.59,-1.51],shelf:[-3.66,1.12],bench:[-.32,1.04],
   scale:[3.02,1.26],hotplate:[5.87,1.22],waste:[-6.2,1.75],pipette:[-2.87,2.79],
-  probe:[2.15,-1.33],meter:[3.85,-1.88],gloves:[-6.15,-2.98],box:[5.95,-2.0],rack:[.25,-1.9]
+  probe:[2.15,-1.33],meter:[3.85,-1.88],gloves:[-5.8,3.14],box:[5.95,-2.0],rack:[.25,-1.9]
 };
 const cyan='#78dedb',soft='#b4e0f3',ink='#102633',paper='#c0d3d5',lime='#7df5cb',gold='#ffc57c';
 const styleText={color:'#d3f4ed',size:11};
@@ -28,7 +28,7 @@ function bottle(o,x,z,color,cap,name){
   o.box(x,.61,z+.45,.61,.38,.046,'#e0e5e4');
   o.label([x,.7,z+.48],name,{color:'#143045',size:10});
 }
-export function scienceScene(state,drag){
+export function scienceScene(state,drag,effect){
   const o=world();room(o,'science');
   const spot=(id,position,level=.2,radius=.7)=>o.feature(id,[position[0],level,position[1]],radius);
   for(const [id,color] of [['shelf','#385c6b'],['bench','#24575c'],['scale','#325268'],['hotplate','#384b59']]){
@@ -38,14 +38,32 @@ export function scienceScene(state,drag){
   }
   const [sx,sz]=scienceLocations.scale;
   benchUnit(o,'balance',sx,sz,scaleValue(state)===null?'—':scaleValue(state).toFixed(1)+' g');
+  o.feature('tare',[sx+.63,.49,sz+.42],.13,{kind:'button'});
+  o.feature('mass',[sx,.54,sz+.39],.26,{kind:'button'});
   const [hx,hz]=scienceLocations.hotplate;
   instrument(o,hx,hz,'#829398','HOT PLATE',state.temperature+' °C',1.69);
+  o.feature('heat',[hx+.33,.55,hz+.47],.15,{kind:'button'});
   o.rings(hx,.564,hz-.09,.56,.56,.046,'#30363c');
   const [mx,mz]=scienceLocations.meter;
   benchUnit(o,'ph',mx,mz,state.last?.type==='ph'?state.last.value.toFixed(2)+' pH':'STANDBY');
+  o.feature('ph-read',[mx+.56,.50,mz+.39],.15,{kind:'button'});
   for(const [id,material,cap,name] of [['water','#86bcde','#97dffc','H₂O'],['sample','#d5a04c','#f6cca0','A'],['base','#9896d6','#c5b7f5','B'],['rinse','#84c3b1','#4bbba8','RINSE']]){
-    const [x,z]=scienceLocations[id];
-    bottle(o,x,z,material,cap,name);spot(id,[x,z],.87,.53);
+    const home=scienceLocations[id];
+    const moved=drag?.id===id&&drag.at;
+    const [x,z]=moved||home;
+    if(effect?.source===id){
+      const [tx,tz]=scienceLocations[state.beaker];
+      const progress=effect.progress;
+      const lift=Math.sin(Math.PI*progress);
+      const slide=Math.min(1,progress*4,(1-progress)*4);
+      const from=world();
+      bottle(from,0,0,material,cap,name);
+      const angle=-1.22*lift, c=Math.cos(angle),sn=Math.sin(angle);
+      const at=([px,py,pz])=>[px*c-py*sn+x+(tx-x-.98)*slide,py*c+px*sn+1.47*lift,pz+z+(tz-z)*slide];
+      for(const face of from.faces)o.face(face.vertices.map(at),face.color,face.alpha);
+      if(progress>.22&&progress<.78)o.beam(at([0,1.54,0]),[tx,1.08+(state.beaker==='scale'?.62:0),tz],.029,material);
+    }else bottle(o,x,z,material,cap,name);
+    spot(id,[x,z],.87,.53);
   }
   const [rX,rZ]=scienceLocations.rack;
   o.box(rX,.16,rZ,1.58,.28,1.08,'#ad7e57');
@@ -91,6 +109,7 @@ export function scienceScene(state,drag){
   o.box(cx,.26,cz,1.65,.5,1.18,'#44556a');
   o.box(cx,state.box?1.16:.57,state.box?cz-.52:cz,1.7,state.box?1.06:.14,state.box?.13:1.22,'#798b9f');
   o.box(cx,.39,cz+.62,.31,.12,.08,'#eeb678');spot('box',[cx,cz],.51,.75);
+  o.label([-5.8,.055,3.53],'PPE',{color:'#f4f7ef',size:10});
   o.label([-.31,.055,1.92],'PREP MAT',styleText);
   return o;
 }
@@ -106,7 +125,7 @@ function capsAt(out,x,z){
 }
 const supplyAt=[4.76,-1.83];
 const meterAt=[4.81,.79];
-export function breadboardScene(state,result,hot,pending,drag){
+export function breadboardScene(state,result,hot,pending,drag,selected,view={time:.5,gain:5}){
   const o=world();room(o,'circuit');
   o.box(-1.65,.11,.07,9.70,.22,3.22,'#305869');
   o.box(-1.65,.255,.07,9.56,.18,3.10,'#f6f5ef');
@@ -132,45 +151,67 @@ export function breadboardScene(state,result,hot,pending,drag){
   }
   const [sx,sz]=supplyAt;
   const powerStatus=['short','overcurrent'].includes(result.fault)?'TRIP':state.power?state.voltage.toFixed(2)+' V':'OFF';
-  const supply=benchUnit(o,'supply',sx,sz,powerStatus);
+  const supply=benchUnit(o,'supply',sx,sz,{text:powerStatus,line:state.power&&!result.fault?((result.load??0)*1000).toFixed(2)+' mA · '+(result.load*state.voltage).toFixed(3)+' W':'DC OUTPUT'},
+    {'voltage-dial':[3.3,5,6,9].indexOf(state.voltage)*-.65});
   o.feature('voltage-dial',supply.dial,.19,{kind:'dial'});
-  o.rings(sx+.69,.54,sz+.42,.12,.12,.065,state.power?'#70efca':'#696f7a',{sides:10});
-  o.feature('power',[sx,.56,sz],1.12,{kind:'instrument'});
+  o.feature('power',[sx-.73,.18,sz+.76],.14,{kind:'button'});
   const [mx,mz]=meterAt;
   const m=result.meter;
-  const meter=benchUnit(o,'meter',mx,mz,Number.isFinite(m?.value)?Number(m.value.toPrecision(4))+' '+m.unit:'—');
+  const meter=benchUnit(o,'meter',mx,mz,Number.isFinite(m?.value)?Number(m.value.toPrecision(4))+' '+m.unit:'—',{'meter-dial':['V','A','Ω','scope'].indexOf(state.meter)*-.75});
   o.feature('meter-dial',meter.dial,.19,{kind:'dial'});
 
-  o.feature('meter',[mx,.60,mz],1.10,{kind:'instrument'});
+  o.feature('read-meter',meter.screen,.24,{kind:'button'});
+  const signal=state.signal??defaultSignal;
+  const [fx,fz]=[-2.3,-2.98];
+  const generator=benchUnit(o,'generator',fx,fz,{text:signal.enabled?signal.frequency+' Hz':'STANDBY',
+    line:signal.waveform.toUpperCase()+' · 1 V PEAK'},{'signal-frequency':Math.log10(signal.frequency)*-.75});
+  o.feature('signal-frequency',generator.dial,.17,{kind:'dial'});
+  o.feature('signal-power',[fx-.76,.18,fz+.76],.125,{kind:'button'});
+  o.feature('signal-wave',[fx-.16,.18,fz+.76],.125,{kind:'button'});
   const [ox,oz]=[1.42,-2.99];
-  benchUnit(o,'scope',ox,oz,state.meter==='scope'&&m?.points?'RUN':'READY');
-  if(m?.points){
-    for(let i=1;i<m.points.length;i++){
-      const begin=m.points[i-1].y,end=m.points[i].y;
-      const coord=(value,index)=>[ox-.85+index*1.0/(m.points.length-1),.58+Math.max(0,Math.min(1,value/state.voltage))*.58,oz+.77];
-      o.beam(coord(begin,i-1),coord(end,i),.016,'#83f1cf');
-    }
-  }
-  o.feature('scope',[ox,.60,oz],.85,{kind:'instrument'});
+  const scope=benchUnit(o,'scope',ox,oz,{text:m?.frequency?m.frequency+' Hz RMS':state.meter==='scope'&&m?.points?'STEP RESPONSE':'PRESS RUN',
+    trace:m?.points,time:m?.frequency?4*view.time/m.frequency:(m?.points?.at(-1).x??.5)*view.time/.5,gain:view.gain},{'scope-time':view.time*3,'scope-gain':view.gain*.12});
+  o.feature('scope',[ox-.66,.18,oz+.76],.13,{kind:'button'});
+  o.feature('scope-time',scope.dial,.17,{kind:'dial'});
+  o.feature('scope-gain',[scope.dial[0],.32,scope.dial[2]],.17,{kind:'dial'});
+  o.feature('read-meter',scope.screen,.27,{kind:'button',controlId:'scope-screen'});
   const meterSockets={red:[mx+.62,.49,mz+.44],black:[mx+.24,.49,mz+.44]};
   for(const [lead,color] of [['red','#fb8b7b'],['black','#263f52']]){
     const contact=state.probe[lead]?holePoint(state.probe[lead]):[mx+(lead==='red'?-1.28:1.05),.10,mz+1];
     if(drag?.id===lead){contact[0]=drag.at[0];contact[2]=drag.at[1];contact[1]=.5;}
     wire(o,meterSockets[lead],contact,color,.52);
     o.beam(contact,[contact[0],contact[1]+.22,contact[2]],.065,color);
-    if(!state.probe[lead])o.feature(lead,contact,.25,{kind:'probe'});
+    o.feature(lead,[contact[0],contact[1]+.17,contact[2]],.14,{kind:'probe'});
   }
   for(const [pin,row,color] of [[.62,'P','#ed756e'],[.24,'N','#375269']]){
     const socket=holePoint(row+'50');
-    wire(o,[sx+pin,1.04,sz+.32],socket,color,.36);
+    const output=signal.enabled?[fx+.45,.24,fz+.85]:[sx+pin,1.04,sz+.32];
+    wire(o,output,socket,color,.36);
+  }
+  o.box(-1.25,.049,2.91,10.3,.096,1.30,'#21373e');
+  for(const [i,type] of ['W','R','C','LED','S','L'].entries()){
+    const x=-5.0+i*1.64,z=2.87;
+    o.box(x,.112,z,1.39,.032,1.05,'#49656b');
+    const at=drag?.id==='stock-'+type?drag.at:[x,z];
+    drawPart({id:'stock-'+type,type,value:type==='R'?330:1},
+      [at[0]-.31,.14,at[1]],[at[0]+.31,.14,at[1]],true);
+    o.label([x,.137,z+.43],{W:'JUMPER',R:'330 Ω',C:'100 µF',LED:'LED',S:'SWITCH',L:'50 mH'}[type],{color:'#e1fdff',size:10});
   }
   for(const part of state.parts){
-    const a=holePoint(part.a),b=drag?.id==='part-'+part.id?[drag.at[0],.46,drag.at[1]]:holePoint(part.b);
+    const a=holePoint(part.a),b=drag?.id==='end-'+part.id?[drag.at[0],.46,drag.at[1]]:holePoint(part.b);
+    drawPart(part,a,b,false);
+  }
+  function drawPart(part,a,b,stock){
+    const id=stock?part.id:'part-'+part.id;
+    const chosen=selected===part.id;
     const m=a.map((v,i)=>(v+b[i])/2);
     if(part.type==='W'){
-      wire(o,a,b,'#51d0ae',.37);
-      o.feature('part-'+part.id,[m[0],m[1]+.37,m[2]],.13,{minRadius:5,kind:'part'});
-      continue;
+      const base=part.bend??.48;
+      const bend=drag?.id===id?Math.min(1.5,Math.max(.12,base+drag.delta)):base;
+      wire(o,a,b,chosen?'#ffc774':'#51d0ae',bend);
+      o.feature(id,[m[0],m[1]+bend*.75,m[2]],.15,{minRadius:5,kind:'part'});
+      if(chosen)o.feature('end-'+part.id,b,.06,{kind:'terminal',minRadius:4});
+      return;
     }
     const [x,y,z]=m;
     if(part.type==='R'){
@@ -186,6 +227,10 @@ export function breadboardScene(state,result,hot,pending,drag){
       o.beam(a,[x,y+.29,z],.035,'#aab8be');o.beam(b,[x,y+.28,z+.055],.035,'#aab8be');
       o.rings(x,y+.23,z,.135,.127,.25,color,{sides:10});
       o.rings(x,y+.475,z,.127,.071,.095,color,{sides:10});
+    }else if(part.type==='L'){
+      o.beam(a,[x-.22,y+.25,z],.024,'#b0b9be');o.beam(b,[x+.22,y+.25,z],.024,'#b0b9be');
+      o.beam([x-.25,y+.25,z],[x+.25,y+.25,z],.11,'#34404a');
+      for(let i=0;i<9;i++)o.beam([x-.20+i*.047,y+.25,z],[x-.175+i*.047,y+.25,z],.137,'#a75b36');
     }else if(part.type==='C'){
       o.beam(a,[x,y+.28,z],.038,'#d2d9df');o.beam(b,[x,y+.27,z+.05],.038,'#b8c9d1');
       o.rings(x,y+.24,z,.151,.15,.35,'#476981',{sides:12});
@@ -195,8 +240,9 @@ export function breadboardScene(state,result,hot,pending,drag){
       o.box(x,y+.18,z,.45,.28,.28,'#5e607c');
       o.box(x+(part.closed?.12:-.12),y+.36,z,.14,.1,.16,'#e9bf70');
     }
-    o.label([x,y+.57,z+.20],part.id.toUpperCase(),{color:'#132a36',size:9});
-    o.feature('part-'+part.id,[x,y+.33,z],.20,{minRadius:6,kind:'part'});
+    if(!stock)o.label([x,y+.57,z+.20],part.id.toUpperCase(),{color:'#132a36',size:9});
+    o.feature(id,[x,y+.24,z],.22,{minRadius:6,kind:'part'});
+    if(chosen)o.feature('end-'+part.id,b,.065,{kind:'terminal',minRadius:4});
   }
   return o;
 }

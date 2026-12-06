@@ -93,3 +93,7 @@ body:has(.im-simulator) #top,body:has(.im-simulator) #bottom{display:none}
 .im-drawer[hidden]{display:none}
 .im-drawer>*+*{margin-top:10px}
 @media(max-width:700px){.im-hud{gap:4px}.im-hud h1{font-size:.86rem}.im-simulator .im-scene-foot{padding:3px}.im-simulator .im-camera{gap:3px}.im-drawer{top:98px}}
+.im-simulator .im-gesture{display:block;max-width:min(44rem,88vw);padding:0 4px;color:#e7f6f2;line-height:1.3}
+.im-simulator .im-scene-foot{display:grid;gap:5px}
+.im-simulator .im-stage-pill{font-variant-numeric:tabular-nums}
+@media(max-width:700px){.im-simulator .im-gesture{font-size:.68rem}}

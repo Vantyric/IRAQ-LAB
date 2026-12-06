@@ -13,7 +13,7 @@ const labels={
   rinse:['محطة الشطف','Rinse station'],waste:['حاوية النفايات','Waste container'],rack:['حامل الأنابيب','Tube rack']
 };
 const targets={beaker:['bench','scale','shelf','hotplate'],pipette:['sample','water','base','beaker','rinse','waste'],
-  probe:['beaker'],flask:['shelf','bench','rack'],tube:['shelf','bench','rack']};
+  probe:['beaker'],sample:['beaker'],water:['beaker'],base:['beaker'],flask:['shelf','bench','rack'],tube:['shelf','bench','rack']};
 const highlights={ppe:['gloves'],bench:['beaker','bench'],scale:['beaker','scale'],tare:['scale'],
   'aspirate-sample':['pipette','sample'],'dispense-sample':['pipette','beaker'],rinse:['pipette','rinse'],
   'aspirate-water':['pipette','water'],'dispense-water':['pipette','beaker'],
@@ -22,7 +22,7 @@ const source='https://openstax.org/books/chemistry-2e/pages/14-2-ph-and-poh';
 const friendly=id=>labels[id]?pair(labels[id]):id;
 export function scienceView(ctx){
   let state=structuredClone(ctx.data.immersive?.science??scienceStart());
-  let held=null,history=[],future=[],nextError=null;
+  let held=null,history=[],future=[],nextError=null,effect=null,effectFrame=0;
   const tools=el('div',{class:'im-tool-grid'});
   const handling=el('div',{class:'im-tray-row'});
   const guidance=el('div',{class:'im-guide','aria-live':'polite'});
@@ -44,10 +44,18 @@ export function scienceView(ctx){
     history.push(state);future=[];state=scienceStart(id);held=null;nextError=null;refresh();
   });
   const stage=createStage({id:'science',title:t('منظر من داخل مختبر العلوم','Science workbench scene'),
-    scene:({drag})=>scienceScene(state,drag),reduced:ctx.data.reduced,
+    scene:({drag})=>scienceScene(state,drag,effect),reduced:ctx.data.reduced,
     canDrag:id=>Object.hasOwn(targets,id),
     targetFor:(tool,id)=>targets[tool]?.includes(id),
+    describe(id){
+      if(id==='tare')return t('اضغط لتصفير الميزان','Click to tare');
+      if(id==='heat')return t('اضغط لرفع الحرارة 5 °C','Click to heat by 5 °C');
+      if(['sample','water','base'].includes(id))return friendly(id)+' · '+t('اسحبها للكأس للسكب','Drag over the beaker to pour');
+      if(labels[id])return friendly(id);
+    },
     onClick(id){
+      if(['tare','mass','heat'].includes(id)){dispatch({kind:id});return;}
+      if(id==='ph-read'){dispatch({kind:state.last?.type==='ph'?'record':'probe',target:'beaker'});return;}
       if(held&&targets[held]?.includes(id)&&id!==held){drop(held,id);return;}
       if(id==='gloves'||id==='box'){pick(id);return;}
       if(targets[id])pick(id);
@@ -77,6 +85,18 @@ export function scienceView(ctx){
     const result=applyScience(state,action);
     history=[...history,state].slice(-32);future=[];state=result.state;nextError=result.error??null;
     refresh();
+    if(!result.error&&action.kind==='pour'&&!ctx.data.reduced)animatePour(action.tool);
+  }
+  function animatePour(source){
+    cancelAnimationFrame(effectFrame);
+    const start=performance.now();
+    function animate(now){
+      const progress=Math.max(0,(now-start)/700);
+      effect=progress<1?{source,progress}:null;
+      stage.render();
+      if(effect&&stage.section.isConnected)effectFrame=requestAnimationFrame(animate);
+    }
+    effectFrame=requestAnimationFrame(animate);
   }
   function pick(id){
     if(id==='gloves'){dispatch({kind:'gloves'});return;}
@@ -93,7 +113,8 @@ export function scienceView(ctx){
       if(candidates?.[0]?.distance<.95)target=candidates[0].key;
     }
     held=null;
-    dispatch({kind:['flask','tube'].includes(id)?'parking':id,tool:id,target});
+    const kind=['flask','tube'].includes(id)?'parking':['sample','water','base'].includes(id)?'pour':id;
+    dispatch({kind,tool:id,target});
   }
   function refresh(){
     undo.disabled=!history.length;redo.disabled=!future.length;task.control.value=state.task;
@@ -139,7 +160,8 @@ export function scienceView(ctx){
     feedback.textContent=nextError?pair(scienceError[nextError]):held?friendly(held)+' · '+t('اسحبها إلى محطة أو اختَر من الأزرار.',
       'Drag to a station or use the station buttons.'):state.contents?t('الماصّة تحتوي جرعة جاهزة للنقل.','The pipette holds a dose ready to transfer.'):
       t('القفازات، الكأس والماصّة أمامك على الطاولة.','Gloves, beaker and pipette are on the bench.');
-    stage.select(held);stage.highlight(state.guided?(highlights[step?.[0]]??[]):[]);log.update(state);
+    stage.select(held);
+    if(nextError)stage.message(pair(scienceError[nextError]));stage.highlight(state.guided?(highlights[step?.[0]]??[]):[]);log.update(state);
   }
   const reset=button(t('أعد التجربة','Reset experiment'),()=>{
     history.push(state);future=[];state=scienceStart(state.task);held=null;nextError=null;refresh();

@@ -10,7 +10,7 @@ helpers=run_path(str(root/'scripts/blender/manufacture.py'),run_name='asset_help
 box,mat,cyl=(helpers[k] for k in ('box','mat','cyl'))
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
-paint=mat('Sage enamel',(.16,.31,.28),.14,.34)
+paint=mat('Sage enamel',(.22,.38,.34),.14,.34)
 steel=mat('Brushed stainless',(.53,.56,.57),.80,.27)
 stone=mat('Counter composite',(.18,.22,.21),.08,.40)
 ceramic=mat('Glazed sink',(.76,.81,.79),.11,.20)

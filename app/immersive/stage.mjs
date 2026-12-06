@@ -2,13 +2,15 @@ import {pickThree} from './three-renderer.mjs';
 import {camera,drawSpace} from './space.mjs';
 import {el,button,lang,notify,download} from '../ui.mjs';
 
-export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,reduced}){
+export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,reduced,onAdjust,onDelete,describe}){
   const options={yaw:.28,pitch:.59,zoom:1,target:[0,.48,0]};
-  let pending=false,points=[],drag=null,hot=null,position=null,frame=0,measurements=[],showFlat=false,pan=false;
+  let pending=false,points=[],drag=null,hot=null,position=null,frame=0,measurements=[],showFlat=false,pan=false,cached=null;
   const canvas=el('canvas',{class:'im-canvas',width:1140,height:590,role:'img','aria-label':title,
     'data-testid':id+'-scene'});
   const viewport=el('div',{class:'im-viewport'},canvas);
-  const hint=el('span',{class:'im-gesture'},lang('اختَر أداة أو اسحبها على الطاولة.','Select a tool or drag it across the bench.'));
+  const hint=el('span',{class:'im-gesture',role:'status'});
+  const initialHint=lang('اضغط أداة أو اسحبها. حرّك الكاميرا مع Shift.','Click or drag a tool. Hold Shift to orbit.');
+  hint.textContent=initialHint;
   const stats=el('span',{class:'im-stage-pill',dir:'ltr'});
   const context=canvas.getContext('2d',{alpha:false});
   let low=false,focus=[];
@@ -40,7 +42,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     if(!canvas.isConnected&&frame)return;
     const start=performance.now();
     if(!context){canvas.hidden=true;hint.textContent=lang('استخدم أزرار الأدوات والمواقع أدناه.','Use the tools and locations below.');return;}
-    const out=scene({hot,drag:drag?.active&&drag.id!=='pan'?{id:drag.id,at:drag.at}:null});
+    const out=cached??=scene({hot,drag:drag?.active&&drag.id!=='pan'&&!drag.adjust?{id:drag.id,at:drag.at,delta:drag.delta}:null});
     points=showFlat?flat(out):drawSpace(canvas,out,options,position,hot,focus);
     measurements.push(performance.now()-start);
     if(measurements.length>90)measurements.shift();
@@ -48,12 +50,13 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     canvas.dataset.frames=String(frame);
     stats.textContent=(showFlat?'2D':low?'3D LITE':'3D')+' · '+Math.round(measurements.reduce((a,b)=>a+b,0)/measurements.length)+' ms';
   }
-  function render(){
+  function render(rebuild=false){
+    if(rebuild===true)cached=null;
     if(!pending){pending=true;requestAnimationFrame(paint);}
   }
-  canvas.addEventListener('assetready',render);
+  canvas.addEventListener('assetready',()=>render());
   function reset(){
-    options.walk=null;options.target=[0,.48,0];options.yaw=.28;options.pitch=.59;options.zoom=1;position=null;hot=null;render();
+    options.walk=null;options.target=[0,.48,0];options.yaw=.28;options.pitch=.59;options.zoom=1;position=null;hot=null;pan=false;shift.setAttribute('aria-pressed','false');render(true);
   }
   const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
   const land=(x,y)=>{
@@ -65,37 +68,46 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     if(event.button!==0&&event.button!==1)return;
     const [x,y]=coords(event),item=pick(x,y);
     const id=pan||event.shiftKey||event.button===1?'pan':item?.id;
-    drag={id,origin:[x,y],previous:[x,y],active:false,item};
+    canvas.focus({preventScroll:true});
+    drag={id,origin:[x,y],previous:[x,y],active:false,item,adjust:item?.kind==='dial'&&id!=='pan'};
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove',event=>{
     const [x,y]=coords(event);
-    if(drag&&Math.hypot(x-drag.origin[0],y-drag.origin[1])>5&&(drag.id==='pan'||canDrag(drag.id))){
+    if(drag&&Math.hypot(x-drag.origin[0],y-drag.origin[1])>5&&(drag.id==='pan'||drag.adjust||canDrag(drag.id))){
       drag.active=true;
       if(drag.id==='pan'){
         options.yaw=clamp(options.yaw+(x-drag.previous[0])/480,-1,1);
         options.pitch=clamp(options.pitch+(y-drag.previous[1])/480,.28,1.28);
+      }else if(drag.adjust){
+        const delta=Math.trunc(((x-drag.origin[0])-(y-drag.origin[1]))/24);
+        if(delta!==(drag.delta??0)){onAdjust?.(drag.id,delta-(drag.delta??0));drag.delta=delta;}
       }else{
-        drag.at=land(x,y);
+        drag.at=land(x,y);drag.delta=(drag.origin[1]-y)/100;
       }
       drag.previous=[x,y];
     }
+    if(drag?.active&&drag.id==='pan'){render();return;}
     const item=pick(x,y,hit=>hit.id!==drag?.id&&(!drag?.active||targetFor(drag.id,hit.id)));
-    if(drag?.active||hot!==item?.id){hot=item?.id??null;render();}
+    if(drag?.active||hot!==item?.id){
+      const rebuild=drag?.id!=='pan';
+      if(rebuild){hot=item?.id??null;hint.textContent=describe?.(drag?.id??hot)??initialHint;}
+      render(rebuild);
+    }
   });
   canvas.addEventListener('pointerup',event=>{
     if(!drag)return;
     const [x,y]=coords(event),current=drag;
     drag=null;
-    if(current.active&&current.id!=='pan'){
+    if(current.active&&!current.adjust&&current.id!=='pan'){
       const direct=pick(x,y-floatOffset(current.id),item=>item.id!==current.id&&targetFor(current.id,item.id))||
         pick(x,y,item=>item.id!==current.id&&targetFor(current.id,item.id));
-      onDrop(current.id,direct?.id,land(x,y));
-    }else if(current.id!=='pan'){
+      onDrop(current.id,direct?.id,land(x,y),current.delta);
+    }else if(!current.active&&current.id!=='pan'){
       const item=pick(x,y)??current.item;
       if(item)onClick(item.id,item);
     }
-    render();
+    render(true);
   });
   function floatOffset(id){return id==='pipette'?8:0;}
   canvas.addEventListener('dragover',event=>{
@@ -108,8 +120,8 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     const [x,y]=coords(event);
     onDrop('palette:'+item,pick(x,y,hit=>hit.kind==='hole')?.id,land(x,y));
   });
-  canvas.addEventListener('pointercancel',()=>{drag=null;render();});
-  canvas.addEventListener('pointerleave',()=>{if(!drag){hot=null;render();}});
+  canvas.addEventListener('pointercancel',()=>{drag=null;render(true);});
+  canvas.addEventListener('pointerleave',()=>{if(!drag){hot=null;hint.textContent=initialHint;render(true);}});
   const shift=button(lang('حرّك الكاميرا','Pan camera'),()=>{
     pan=!pan;shift.setAttribute('aria-pressed',String(pan));
     canvas.classList.toggle('im-panning',pan);
@@ -118,7 +130,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
   },'im-btn',{'aria-pressed':'false'});
   const quality=el('select',{class:'im-btn','aria-label':lang('جودة العرض','Render quality')},
     ...['Low','Medium','High','Ultra'].map((name,i)=>el('option',{value:String(i)},name)));
-  quality.value='2';
+  quality.value='2';canvas.dataset.quality=quality.value;
   function resize(){
     const rect=viewport.getBoundingClientRect();
     if(!rect.width||!rect.height)return;
@@ -127,21 +139,26 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     const h=Math.max(200,Math.round(rect.height*factor));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;render();}
   }
-  quality.addEventListener('change',()=>{low=quality.value==='0';measurements=[];resize();});
+  quality.addEventListener('change',()=>{low=quality.value==='0';canvas.dataset.quality=quality.value;measurements=[];resize();render();});
   new ResizeObserver(resize).observe(viewport);
   const flatButton=button('2D',()=>{
     showFlat=!showFlat;measurements=[];flatButton.setAttribute('aria-pressed',String(showFlat));render();
   },'im-btn',{'aria-label':lang('بدّل إلى مخطط 2D','Toggle 2D map'),'aria-pressed':'false'});
   canvas.tabIndex=0;
   canvas.addEventListener('keydown',event=>{
+    if(['Delete','Backspace'].includes(event.key)&&onDelete){event.preventDefault();onDelete();return;}
+    if(event.key==='Escape'){pan=false;shift.setAttribute('aria-pressed','false');return;}
     if(!options.walk)return;
     const step={ArrowUp:[0,-.28],ArrowDown:[0,.28],ArrowLeft:[-.28,0],ArrowRight:[.28,0]}[event.key];
     if(!step)return;event.preventDefault();
     const [x,z]=step;options.walk[0]=clamp(options.walk[0]+x*Math.cos(options.yaw)+z*Math.sin(options.yaw),-7,7);
     options.walk[2]=clamp(options.walk[2]-x*Math.sin(options.yaw)+z*Math.cos(options.yaw),4.7,9);render();
   });
+  canvas.addEventListener('wheel',event=>{
+    if(options.walk)return;event.preventDefault();options.zoom=clamp(options.zoom-event.deltaY*.001,.65,3.8);render();
+  },{passive:false});
   const actions=el('div',{class:'im-camera'},
-    shift,button(lang('منظور الطالب','First person'),()=>{options.walk=[0,2.9,7.8];options.yaw=0;options.pitch=.28;pan=true;shift.setAttribute('aria-pressed','true');canvas.focus();hint.textContent=lang('تحرك بالأسهم واسحب للنظر','Walk with arrows and drag to look');render();},'im-btn'),button(lang('فحص قريب','Inspect'),()=>{options.walk=null;const point=points.find(p=>p.id===position)||points.find(p=>p.id===(id==='science'?'beaker':'A30'));if(point)options.target=point.at.slice();options.zoom=2.2;render();},'im-btn'),button(lang('من الأعلى','Top view'),()=>{options.walk=null;options.yaw=0;options.pitch=1.29;render();},'im-btn'),
+    shift,button(lang('منظور الطالب','First person'),()=>{options.walk=[0,2.9,7.8];options.yaw=0;options.pitch=.28;pan=false;shift.setAttribute('aria-pressed','false');canvas.focus();hint.textContent=lang('تحرك بالأسهم واسحب للنظر','Walk with arrows and drag to look');render();},'im-btn'),button(lang('فحص قريب','Inspect'),()=>{options.walk=null;const point=points.find(p=>p.id===position)||points.find(p=>p.id===(id==='science'?'beaker':'A30'));if(point)options.target=point.at.slice();options.zoom=id==='circuit'?3.0:2.2;render();},'im-btn'),button(lang('من الأعلى','Top view'),()=>{options.walk=null;options.yaw=0;options.pitch=1.29;render();},'im-btn'),
     button('＋',()=>{options.zoom=clamp(options.zoom+.13,.65,3);render();},'im-btn',{'aria-label':lang('قرّب','Zoom in')}),
     button('−',()=>{options.zoom=clamp(options.zoom-.13,.65,3);render();},'im-btn',{'aria-label':lang('بعّد','Zoom out')}),
     button(lang('أعد المنظر','Reset view'),reset,'im-btn'),quality,flatButton,
@@ -150,7 +167,8 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     viewport,el('div',{class:'im-scene-foot'},hint,actions));
   if(reduced)section.classList.add('im-reduced');
   render();
-  return {section,render,select:id=>{position=id;render();},highlight:ids=>{focus=ids;render();},
+  return {section,render:()=>render(true),select:id=>{position=id;render(true);},highlight:ids=>{focus=ids;render();},
+    message:text=>{hint.textContent=text;},
     snapshot:()=>canvas.toBlob(blob=>{
       if(!blob)return notify(lang('اللقطة غير متاحة.','Snapshot is unavailable.'));
       download('iraq-lab-'+id+'.png',blob,'image/png');

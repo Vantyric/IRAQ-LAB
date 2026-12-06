@@ -41,6 +41,7 @@ export const scienceError={
   empty:['الأداة فارغة. اسحب جرعة من إحدى القناني.','The tool is empty. Draw a dose from a bottle.'],
   full:['فرّغ الماصّة أو اشطفها قبل أخذ جرعة أخرى.','Empty or rinse the pipette before drawing another dose.'],
   contamination:['بقي أثر من العينة في الماصّة. اغسلها قبل لمس قنينة ثانية.','The pipette still carries sample residue. Rinse it before touching another bottle.'],
+  stock:['القنينة الافتراضية فارغة. أعد التجربة لتعبئتها.','The virtual bottle is empty. Reset the experiment to refill it.'],
   overflow:['سعة الكأس 40 mL. أفرغه قبل إضافة جرعة.','The beaker holds 40 mL. Empty it before adding another dose.'],
   dry:['المجس يحتاج سائل داخل الكأس.','The probe needs liquid in the beaker.'],
   heated:['نموذج pH مضبوط عند 25 °C. برّد الكأس قبل القياس.','The pH model assumes 25 °C. Cool the beaker before measuring.'],
@@ -52,10 +53,13 @@ export const scienceError={
   order:['الإجراء خارج ترتيب التجربة. نفّذ الخطوة المضيئة أولاً.','This action is out of sequence. Follow the highlighted step first.']
 };
 const ppeFree=new Set(['gloves','cool','empty','mode','parking']);
+export const bottleCapacity=100;
+const sources=['sample','water','base'];
+const freshBottles=()=>Object.fromEntries(sources.map(id=>[id,bottleCapacity]));
 export const scienceStart=(task='dilution')=>({
   task,guided:true,ppe:false,beaker:'shelf',accessories:{flask:'shelf',tube:'shelf'},box:false,
   sample:0,base:0,water:0,temperature:25,tare:0,contents:null,residue:false,
-  probe:false,last:null,completed:[],errors:[],readings:[]
+  bottles:freshBottles(),probe:false,last:null,completed:[],errors:[],readings:[]
 });
 export function phReading(sample,water,base=0){
   const total=sample+water+base;
@@ -79,6 +83,7 @@ export function applyScience(previous,action){
   };
   const {kind,tool,target}=action;
   if(!s.ppe&&!ppeFree.has(kind))return reject('ppe');
+  s.bottles??=freshBottles();
   let event=null;
   let perform;
   switch(kind){
@@ -92,10 +97,11 @@ export function applyScience(previous,action){
       event=target;
       perform=()=>{s.beaker=target;s.last=null;s.probe=false;};break;
     case 'pipette':
-      if(['sample','water','base'].includes(target)){
+      if(sources.includes(target)){
         if(s.contents)return reject('full');
         if(s.residue&&s.residue!==target)return reject('contamination');
-        event='aspirate-'+target;perform=()=>{s.contents=target;s.residue=target==='water'?false:target;};
+        if(s.bottles[target]<10)return reject('stock');
+        event='aspirate-'+target;perform=()=>{s.bottles[target]-=10;s.contents=target;s.residue=target==='water'?false:target;};
       }else if(target==='rinse'){
         event='rinse';perform=()=>{s.contents=null;s.residue=false;};
       }else if(target==='beaker'){
@@ -106,6 +112,14 @@ export function applyScience(previous,action){
       }else if(target==='waste'){
         perform=()=>{s.contents=null;};
       }else return reject('target');
+      break;
+    case 'pour':
+      if(!sources.includes(tool)||target!=='beaker')return reject('target');
+      if(s.beaker==='shelf')return reject('placement');
+      if(s.bottles[tool]<10)return reject('stock');
+      if(s.sample+s.water+s.base>=40)return reject('overflow');
+      event='dispense-'+tool;
+      perform=()=>{s.bottles[tool]-=10;s[tool]+=10;s.last=null;s.probe=false;};
       break;
     case 'probe':
       if(target!=='beaker')return reject('target');
@@ -144,6 +158,8 @@ export function verifyScience(s){
      s.sample+s.water+(s.base??0)>40||![25,30,35,40,45,50,55,60].includes(s.temperature)||!Number.isFinite(s.tare)||s.tare<0||s.tare>82.3||
      ![null,'sample','water','base'].includes(s.contents)||![false,true,'sample','base'].includes(s.residue)||typeof s.box!=='boolean'||typeof s.probe!=='boolean'||
      !['flask','tube'].every(key=>['shelf','bench','rack'].includes(s.accessories?.[key])))throw new Error('science session');
+  const bottles=s.bottles??freshBottles();
+  if(!sources.every(id=>Number.isInteger(bottles[id])&&bottles[id]>=0&&bottles[id]<=bottleCapacity&&bottles[id]%10===0))throw new Error('stock');
   const allowed=scienceTasks[s.task].steps.map(step=>step[0]);
   if(!Array.isArray(s.completed)||s.completed.length>allowed.length||s.completed.some((x,i)=>x!==allowed[i])||
      !Array.isArray(s.errors)||s.errors.length>40||s.errors.some(err=>!Object.hasOwn(scienceError,err))||
@@ -155,7 +171,7 @@ export function verifyScience(s){
       throw new Error('measurement');
     return {type:row.type,value:row.value,unit:row.unit,...(extra?{volume:row.volume,temperature:row.temperature}:{})};
   };
-  return {task:s.task,guided:s.guided,ppe:s.ppe,beaker:s.beaker,accessories:{flask:s.accessories.flask,tube:s.accessories.tube},box:s.box,
+  return {bottles:Object.fromEntries(sources.map(id=>[id,bottles[id]])),task:s.task,guided:s.guided,ppe:s.ppe,beaker:s.beaker,accessories:{flask:s.accessories.flask,tube:s.accessories.tube},box:s.box,
     sample:s.sample,base:s.base??0,water:s.water,temperature:s.temperature,tare:s.tare,contents:s.contents,residue:s.residue===true?'sample':s.residue,probe:s.probe,
     last:s.last===null?null:measurement(s.last),completed:[...s.completed],errors:[...s.errors],readings:s.readings.map(row=>measurement(row,true))};
 }
