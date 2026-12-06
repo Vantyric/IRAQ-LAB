@@ -163,3 +163,17 @@ for(const [id,anchors] of [['microscope',['opt-focus','opt-light','objectiveAsse
     assert.ok((await readFile(new URL('../assets/blender/'+id+'.blend',import.meta.url))).length>10000);
   });
 }
+
+test('bounded MNA also resolves 99 internal nodes in a 100-resistor series chain',()=>{
+  const s={...circuitStart(),guided:false,power:true,voltage:3.3,probe:{red:'D1',black:'N2'}};
+  const terminal=(node,incoming)=>{
+    const col=node<=63?node:node-63;
+    return (node<=63?(incoming?'A':'B'):(incoming?'F':'G'))+col;
+  };
+  s.parts=Array.from({length:100},(_,i)=>({id:'r'+(i+1),type:'R',value:10000,closed:false,
+    a:i===0?'P1':terminal(i,false),b:i===99?'N1':terminal(i+1,true)}));
+  const result=inspectCircuit({...verifyBreadboard(s),power:true});
+  assert.equal(result.fault,undefined);
+  close(result.load,3.3e-6,1e-12);
+  close(result.meter.value,3.3*99/100,1e-10);
+});

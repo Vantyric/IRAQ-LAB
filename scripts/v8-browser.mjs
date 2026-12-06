@@ -146,6 +146,20 @@ async function wetBench(){
   await gauge('حجم الكأس','^7$');
   await page.waitForTimeout(250);
   await snap('V8-liquid');
+  if(!soakSeconds){
+    await page.waitForTimeout(180);
+    await drawer();await setInput('حجم السكب mL',30);await drawer();
+    await drag(target('water',.87),target('bench',.77));
+    await gauge('حجم الكأس','^(8|9|1[0-9]|2[0-9])$');
+    await btn('أوقف السكب').click();
+    await page.waitForTimeout(900);
+    await drawer();await btn('احفظ الجلسة').click();
+    const recorded=await page.evaluate(()=>JSON.parse(localStorage.getItem('iraq-lab:v1')).immersive.science);
+    assert.ok(recorded.water>7&&recorded.water<37);
+    assert.equal(recorded.bottles.water+recorded.water,100);
+    console.log(engine,'interrupted pour',recorded.water,'mL in beaker,',recorded.bottles.water,'mL remaining');
+    await drawer();await snap('V8-stopped-pour');
+  }
 }
 async function combined(){
   await enter('circuit',4);
