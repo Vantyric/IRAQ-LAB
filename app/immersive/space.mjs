@@ -61,9 +61,14 @@ export function world(){
 export function room(out,track){
   if(track==='science')out.assets.push({id:'wet-room',location:'environments',at:[-5.4,-.36,-5.75]});
   // Architectural shell extends beyond the orbiting workbench.
-  out.box(0,-2.4,-2,55,.22,38,'#a4b1ac');
+  out.box(0,-2.4,-2,55,.22,38,'#b8c3bf');
+  for(let x=-12;x<=12;x+=2){
+    for(let z=-7;z<=9;z+=2)
+      out.box(x,-2.278,z,1.977,.024,1.977,(x+z)%4===0?'#a6b3af':'#aab8b4');
+  }
   out.box(0,3.2,-8,42,11,.25,'#d0dcd6');
   out.box(-13,3.2,-1,.22,11,16,'#cad7d2');
+  out.box(13,3.2,-1,.22,11,19,'#d3dfdb');
   for(let i=0;i<6;i++){
     const x=-11+i*4.3;
     out.box(x,4.65,-7.79,4.19,3.2,.12,'#879da0');

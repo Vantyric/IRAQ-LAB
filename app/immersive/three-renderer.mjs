@@ -1,3 +1,5 @@
+import {batchFixedMeshes} from './static-meshes.mjs';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {mountDisplay,updateDisplay} from './displays.mjs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -37,6 +39,99 @@ function sockets(faces){
  });
  mesh.receiveShadow=true;return mesh;
 }
+function equalVertices(a,b){
+ return a.length===b.length&&a.every((value,index)=>value===b[index]);
+}
+function geometryFor(vertices){
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ geometry.computeVertexNormals();
+ return geometry;
+}
+function removeUnused(scene,cache,active){
+ let changed=false;
+ for(const [key,entry] of cache){
+  if(active.has(key))continue;
+  release(entry.mesh);scene.remove(entry.mesh);cache.delete(key);changed=true;
+ }
+ return changed;
+}
+function updateBenchGeometry(scene,cache,out,tier){
+ if(out.faces===cache.faces&&tier===cache.tier)return false;
+ const changedTier=cache.tier!==tier;
+ cache.faces=out.faces;cache.tier=tier;
+ let changed=false;
+ const holes=[],groups=new Map();
+ for(const face of out.faces){
+  if(face.socket){holes.push(face);continue;}
+  if(face.wire)continue;
+  const key=face.color+'/'+face.alpha;
+  if(!groups.has(key))groups.set(key,[]);
+  const vertices=groups.get(key),[first,...edge]=face.vertices;
+  for(let i=1;i<edge.length;i++)vertices.push(...first,...edge[i-1],...edge[i]);
+ }
+ if(holes.length&&!cache.sockets){
+  cache.sockets=sockets(holes);
+  scene.add(cache.sockets);changed=true;
+ }else if(!holes.length&&cache.sockets){
+  release(cache.sockets);scene.remove(cache.sockets);cache.sockets=null;changed=true;
+ }else if(holes.length){
+  for(const [index,hole] of holes.entries()){
+   cache.sockets.setColorAt(index,new T.Color(hole.color==='#34434a'?'#8c989c':hole.color));
+  }
+  cache.sockets.instanceColor.needsUpdate=true;
+ }
+ for(const [key,vertices] of groups){
+  let entry=cache.materials.get(key);
+  if(entry&&equalVertices(vertices,entry.vertices))continue;
+  if(!entry){
+   const [color,alpha]=key.split('/'),opacity=Number(alpha);
+   const material=new T.MeshStandardMaterial({color,roughness:.56,metalness:.08,side:T.DoubleSide,
+    transparent:opacity<1,opacity});
+   const mesh=new T.Mesh(geometryFor(vertices),material);
+   mesh.castShadow=opacity===1;mesh.receiveShadow=true;
+   entry={mesh,vertices};scene.add(mesh);cache.materials.set(key,entry);
+  }else{
+   const mesh=entry.mesh,position=mesh.geometry.getAttribute('position');
+   if(position.array.length===vertices.length){
+    position.array.set(vertices);position.needsUpdate=true;
+    mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();
+   }else{
+    mesh.geometry.dispose();mesh.geometry=geometryFor(vertices);
+   }
+   entry.vertices=vertices;
+  }
+  changed=true;
+ }
+ const cables=new Map();
+ for(const wire of out.wires){
+  if(!cables.has(wire.color))cables.set(wire.color,[]);
+  cables.get(wire.color).push(wire);
+ }
+ for(const [color,wires] of cables){
+  const signature=JSON.stringify(wires);
+  const old=cache.cables.get(color);
+  if(old?.signature===signature&&!changedTier)continue;
+  const tubes=wires.map(({a,b,raised})=>{
+   const start=new T.Vector3().fromArray(a),end=new T.Vector3().fromArray(b);
+   const c=start.clone().lerp(end,.33),d=start.clone().lerp(end,.67);
+   c.y+=raised;d.y+=raised;
+   return new T.TubeGeometry(new T.CubicBezierCurve3(start,c,d,end),[10,16,20,24][tier],.035,tier<2?6:8,false);
+  });
+  const merged=mergeGeometries(tubes);
+  for(const tube of tubes)tube.dispose();
+  if(old){old.mesh.geometry.dispose();old.mesh.geometry=merged;old.signature=signature;}
+  else{
+   const mesh=new T.Mesh(merged,new T.MeshStandardMaterial({color,roughness:.38}));
+   mesh.castShadow=true;scene.add(mesh);cache.cables.set(color,{mesh,signature});
+  }
+  changed=true;
+ }
+ const removedMaterial=removeUnused(scene,cache.materials,groups);
+ const removedCable=removeUnused(scene,cache.cables,cables);
+ return changed||removedMaterial||removedCable;
+}
+
 function create(target){
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false});
  renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -50,7 +145,7 @@ function create(target){
  sun.shadow.bias=-.0005;scene.add(sun);
  const dynamic=new T.Group(),assets=new T.Group();scene.add(dynamic,assets);
  const camera=new T.PerspectiveCamera(),loader=new GLTFLoader();
- const value={renderer,scene,camera,dynamic,assets,loader,environment,sun,models:new Map(),raycaster:new T.Raycaster(),transform:new T.Vector3(),previousFaces:null,signature:null,failures:[],frames:0};
+ const value={renderer,scene,camera,dynamic,assets,loader,environment,sun,models:new Map(),raycaster:new T.Raycaster(),transform:new T.Vector3(),geometry:{faces:null,tier:-1,sockets:null,materials:new Map(),cables:new Map()},failures:[],frames:0};
  renderer.domElement.addEventListener('webglcontextlost',event=>{
   event.preventDefault();
   value.lost=true;target.dispatchEvent(new Event('assetready'));
@@ -92,34 +187,9 @@ export function renderThree(canvas,ctx,out,view,lamp){
  if(lamp&&lamp.join(',')!==r.lamp){
   r.lamp=lamp.join(',');r.sun.position.set(lamp[0]*9,lamp[1]*9,lamp[2]*9);renderer.shadowMap.needsUpdate=true;
  }
- const signature=out.faces===r.previousFaces?r.signature:JSON.stringify(out.faces);
- r.previousFaces=out.faces;
- if(signature!==r.signature){
-  release(r.dynamic);r.dynamic.clear();r.signature=signature;renderer.shadowMap.needsUpdate=true;
-  const groups=new Map();
-  const holes=out.faces.filter(f=>f.socket);
-  if(holes.length)r.dynamic.add(sockets(holes));
-  for(const f of out.faces){
-   if(f.wire||f.socket)continue;
-   const key=f.color+'/'+f.alpha;if(!groups.has(key))groups.set(key,[]);
-   const a=groups.get(key);for(let i=1;i<f.vertices.length-1;i++)a.push(...f.vertices[0],...f.vertices[i],...f.vertices[i+1]);
-  }
-  for(const [key,vertices] of groups){
-   const [color,alpha]=key.split('/'),a=Number(alpha);
-   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();
-   const material=new T.MeshStandardMaterial({color,roughness:.56,metalness:.08,side:T.DoubleSide,transparent:a<1,opacity:a});
-   const mesh=new T.Mesh(geometry,material);mesh.castShadow=a===1;mesh.receiveShadow=true;r.dynamic.add(mesh);
-  }
-  for(const wire of out.wires??[]){
-   const a=new T.Vector3().fromArray(wire.a),b=new T.Vector3().fromArray(wire.b);
-   const c=a.clone().lerp(b,.33);c.y+=wire.raised;
-   const d=a.clone().lerp(b,.67);d.y+=wire.raised;
-   const curve=new T.CubicBezierCurve3(a,c,d,b);
-   const mesh=new T.Mesh(new T.TubeGeometry(curve,24,.035,8,false),new T.MeshStandardMaterial({color:wire.color,roughness:.38}));
-   mesh.castShadow=true;r.dynamic.add(mesh);
-  }
-
- }
+ const tier=Number(canvas.dataset.quality??2);
+ renderer.transmissionResolutionScale=[.40,.56,.70,1][tier];
+ if(updateBenchGeometry(r.dynamic,r.geometry,out,tier))renderer.shadowMap.needsUpdate=true;
  const keys=new Set();
  for(const item of out.assets??[]){
   const key=item.instance??item.id;keys.add(key);
@@ -129,8 +199,9 @@ export function renderThree(canvas,ctx,out,view,lamp){
    r.loader.load('./assets/'+(item.location??'models')+'/'+item.id+'.glb',gltf=>{
     if(r.disposed){release(gltf.scene);return;}
     model.root=gltf.scene;model.ms=performance.now()-start;
-    model.controls=new Map();model.fingers=[];model.triangles=0;
+    model.controls=new Map();model.parts=new Map();model.fingers=[];model.triangles=0;
     model.root.traverse(o=>{
+     for(const key of ['spinLid','spinRotor','objectiveAssembly'])if(o.userData[key])model.parts.set(key,o);
      if(o.userData.handJoint)model.fingers.push({mesh:o,rest:o.quaternion.clone()});
      if(o.userData.control)model.controls.set(o.userData.control,{mesh:o,rest:o.quaternion.clone()});
      if(o.isMesh){
@@ -142,6 +213,7 @@ export function renderThree(canvas,ctx,out,view,lamp){
       }
      }
     });
+    batchFixedMeshes(model.root);
     model.display=item.axis?mountDisplay(model.root,item.axis):null;
     renderer.shadowMap.needsUpdate=true;
     r.assets.add(model.root);canvas.dispatchEvent(new Event('assetready'));
@@ -152,6 +224,10 @@ export function renderThree(canvas,ctx,out,view,lamp){
    model.root.position.copy(r.transform);
    model.root.rotation.set(0,item.yaw??0,item.tilt??0);
    updateDisplay(model.display,item.display);
+   for(const [key,part] of model.parts){
+    const angle=item.parts?.[key]??0,axis=key==='spinLid'?'x':'y';
+    if(part.rotation[axis]!==angle){part.rotation[axis]=angle;if(key!=='spinRotor')renderer.shadowMap.needsUpdate=true;}
+   }
    for(const {mesh,rest} of model.fingers){mesh.quaternion.copy(rest);mesh.rotateX((item.grip??0)*.64);}
    for(const [id,{mesh,rest}] of model.controls){
     mesh.quaternion.copy(rest);

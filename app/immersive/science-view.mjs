@@ -1,6 +1,7 @@
-import {el,button,lang,link,locale} from '../ui.mjs';
+import {stationLinks} from './station-view.mjs';
+import {el,button,lang,link,locale,formField} from '../ui.mjs';
 import {format} from '../engine.mjs';
-import {scienceTasks,scienceStart,scienceStep,applyScience,scienceError,scaleValue} from './chemistry.mjs';
+import {scienceTasks,scienceStart,scienceStep,applyScience,scienceError,scaleValue,solutionProperties} from './chemistry.mjs';
 import {scienceScene,scienceLocations} from './models.mjs';
 import {createStage} from './stage.mjs';
 import {t,pair,page,chooser,section,badge,results,persist,report,replaceControls,replaceContent} from './shared.mjs';
@@ -22,7 +23,11 @@ const source='https://openstax.org/books/chemistry-2e/pages/14-2-ph-and-poh';
 const friendly=id=>labels[id]?pair(labels[id]):id;
 export function scienceView(ctx){
   let state=structuredClone(ctx.data.immersive?.science??scienceStart());
-  let held=null,history=[],future=[],nextError=null,effect=null,effectFrame=0;
+  let held=null,history=[],future=[],nextError=null,effect=null,effectFrame=0,pouring=false;
+  const amount=el('input',{type:'number',min:1,max:30,step:1,value:10});
+  const allowSpill=el('input',{type:'checkbox'});
+  const stopPour=button(t('أوقف السكب','Stop pour'),()=>finishPour(),'im-btn');
+  stopPour.hidden=true;
   const tools=el('div',{class:'im-tool-grid'});
   const handling=el('div',{class:'im-tray-row'});
   const guidance=el('div',{class:'im-guide','aria-live':'polite'});
@@ -32,16 +37,16 @@ export function scienceView(ctx){
   const actButtons=el('div',{class:'im-tray-row'});
   const undo=button(t('تراجع','Undo'),()=>{
     if(!history.length)return;
-    future.push(state);state=history.pop();held=null;nextError=null;refresh();
+    finishPour();future.push(state);state=history.pop();held=null;nextError=null;refresh();
   },'im-btn');
   const redo=button(t('إعادة','Redo'),()=>{
     if(!future.length)return;
-    history.push(state);state=future.pop();held=null;nextError=null;refresh();
+    finishPour();history.push(state);state=future.pop();held=null;nextError=null;refresh();
   },'im-btn');
   const mode=button(state.guided?t('الوضع الحر','Free mode'):t('الوضع التعليمي','Guided mode'),
     ()=>dispatch({kind:'mode',guided:!state.guided}),'im-btn',{'aria-pressed':String(!state.guided)});
   const task=chooser(t('التجربة','Experiment'),Object.entries(scienceTasks).map(([id,item])=>[id,pair(item.title)]),state.task,id=>{
-    history.push(state);future=[];state=scienceStart(id);held=null;nextError=null;refresh();
+    finishPour();history.push(state);future=[];state=scienceStart(id);held=null;nextError=null;refresh();
   });
   const stage=createStage({id:'science',title:t('منظر من داخل مختبر العلوم','Science workbench scene'),
     scene:({drag,hand})=>scienceScene(state,drag,effect,hand),reduced:ctx.data.reduced,
@@ -58,6 +63,11 @@ export function scienceView(ctx){
       if(labels[id])return friendly(id);
     },
     onClick(id){
+      if(pouring){
+        const source=effect?.source;
+        finishPour();
+        if(id===source)return;
+      }
       if(['tare','mass','heat'].includes(id)){dispatch({kind:id});return;}
       if(id==='ph-read'){dispatch({kind:state.last?.type==='ph'?'record':'probe',target:'beaker'});return;}
       if(held&&targets[held]?.includes(id)&&id!==held){drop(held,id);return;}
@@ -86,28 +96,49 @@ export function scienceView(ctx){
           t('طرح كتلة الكأس من الوزن الإجمالي يعطي الكتلة الصافية.','Taring removes beaker mass from the gross reading.')});
     }});
   function dispatch(action){
+    if(pouring)finishPour();
     const result=applyScience(state,action);
     history=[...history,state].slice(-32);future=[];state=result.state;nextError=result.error??null;
     refresh();
-    if(!result.error&&action.kind==='pour'&&!ctx.data.reduced)animatePour(action.tool);
   }
-  function animatePour(source){
-    cancelAnimationFrame(effectFrame);
-    const start=performance.now();
-    function animate(now){
-      const progress=Math.max(0,(now-start)/700);
-      effect=progress<1?{source,progress}:null;
-      stage.render();
-      if(effect&&stage.section.isConnected)effectFrame=requestAnimationFrame(animate);
+  function finishPour(){
+    if(!pouring)return;
+    cancelAnimationFrame(effectFrame);effect=null;pouring=false;
+    stopPour.hidden=true;stage.render();
+  }
+  function pour(tool,target,delta){
+    const limit=amount.checkValidity()?Number(amount.value):10;
+    const action={kind:'pour',tool,target,volume:limit,spill:allowSpill.checked};
+    const check=applyScience(state,action);
+    if(check.error||ctx.data.reduced||state.guided){dispatch(action);return;}
+    finishPour();
+    history=[...history,state].slice(-32);future=[];nextError=null;
+    const speed=18+Math.min(20,Math.abs(delta??0)*12),start=performance.now();
+    pouring=true;stopPour.hidden=false;
+    let transferred=0;
+    function tick(now){
+      if(!stage.section.isConnected){finishPour();return;}
+      const elapsed=(now-start)/1000;
+      const desired=Math.min(limit,Math.floor(Math.max(0,elapsed-.14)*speed));
+      if(desired>transferred){
+        const step=applyScience(state,{...action,volume:desired-transferred});
+        state=step.state;nextError=step.error??null;
+        transferred=desired;refresh();
+        if(step.error){finishPour();return;}
+      }
+      const progress=Math.min(1,(elapsed/(.38+limit/speed)));
+      if(progress>=1){finishPour();return;}
+      effect={source:tool,progress};
+      stage.render();effectFrame=requestAnimationFrame(tick);
     }
-    effectFrame=requestAnimationFrame(animate);
+    effectFrame=requestAnimationFrame(tick);
   }
   function pick(id){
     if(id==='gloves'){dispatch({kind:'gloves'});return;}
     if(id==='box'){dispatch({kind:'box'});return;}
     held=held===id?null:id;nextError=null;refresh();
   }
-  function drop(id,direct,at){
+  function drop(id,direct,at,delta){
     let target=direct;
     if(!target&&at){
       const candidates=targets[id]?.map(key=>{
@@ -118,7 +149,8 @@ export function scienceView(ctx){
     }
     held=null;
     const kind=['flask','tube'].includes(id)?'parking':['sample','water','base'].includes(id)?'pour':id;
-    dispatch({kind,tool:id,target});
+    if(kind==='pour')pour(id,target,delta);
+    else dispatch({kind,tool:id,target});
   }
   function refresh(){
     undo.disabled=!history.length;redo.disabled=!future.length;task.control.value=state.task;
@@ -156,10 +188,13 @@ export function scienceView(ctx){
       button(t('أفرغ الكأس','Empty beaker'),()=>dispatch({kind:'empty'}),'im-btn'),
       button(t('ثبّت القراءة','Capture reading'),()=>dispatch({kind:'record'}),'primary im-btn'));
     const weight=scaleValue(state);
+    const properties=solutionProperties(state);
     instruments.replaceChildren(badge('pH',state.last?.type==='ph'?format(state.last.value,locale):'—','pH'),
       badge(t('الميزان','Balance'),weight===null?'—':format(weight,locale),'g'),
       badge(t('حجم الكأس','Beaker volume'),state.sample+state.water+state.base,'mL'),
-      badge(t('الحرارة','Temperature'),state.temperature,'°C'));
+      badge(t('الحرارة','Temperature'),Number(state.temperature.toFixed(1)),'°C'),
+      badge(t('تركيز المذاب','Solute concentration'),properties.soluteM===null?'—':properties.soluteM.toPrecision(3),'mol/L'),
+      badge(t('المنسكب','Spill'),properties.spill,'mL'));
     feedback.classList.toggle('im-fault',!!nextError);
     feedback.textContent=nextError?pair(scienceError[nextError]):held?friendly(held)+' · '+t('اسحبها إلى محطة أو اختَر من الأزرار.',
       'Drag to a station or use the station buttons.'):state.contents?t('الماصّة تحتوي جرعة جاهزة للنقل.','The pipette holds a dose ready to transfer.'):
@@ -168,14 +203,15 @@ export function scienceView(ctx){
     if(nextError)stage.message(pair(scienceError[nextError]));stage.highlight(state.guided?(highlights[step?.[0]]??[]):[]);log.update(state);
   }
   const reset=button(t('أعد التجربة','Reset experiment'),()=>{
-    history.push(state);future=[];state=scienceStart(state.task);held=null;nextError=null;refresh();
+    finishPour();history.push(state);future=[];state=scienceStart(state.task);held=null;nextError=null;refresh();
   },'im-btn');
   refresh();
   return page(t('مختبر العلوم 3D','3D science lab'),t('حضّر العينة، تعامل مع الأدوات، وثبّت قياسك.','Prepare a sample, handle the instruments and collect a measurement.'),
-    el('div',{class:'im-column'},mobileGuide,stage.section,instruments,section(t('الأدوات على الطاولة','Tools on the bench'),tools,handling,actButtons,feedback)),
+    el('div',{class:'im-column'},mobileGuide,stage.section,instruments,section(t('الأدوات على الطاولة','Tools on the bench'),tools,handling,actButtons,formField(t('حجم السكب mL','Pour volume mL'),amount),
+        formField(t('السماح بانسكاب افتراضي','Allow virtual overflow'),allowSpill),feedback)),
     el('aside',{class:'im-column'},section(t('بطاقة التجربة','Experiment card'),task.node,guidance),
       section(t('السلامة','Safety'),el('p',{class:'muted'},t('المواد افتراضية. القفازات تفتح التعامل مع العينات. لا تستخدم هذا المسار كبروتوكول مختبر حقيقي.',
         'The materials are virtual. Gloves unlock sample handling. Use this as a simulation rather than a physical lab protocol.')),
       el('a',{href:source,class:'back',target:'_blank',rel:'noopener'},t('مرجع الرقم الهيدروجيني','pH reference')))),
-    log.panel,el('div',{class:'im-tray-row'},mode,undo,redo,reset));
+    log.panel,el('div',{class:'im-tray-row'},stationLinks('science'),mode,undo,redo,reset,stopPour));
 }

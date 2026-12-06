@@ -84,9 +84,9 @@ def run(kind):
    box('Display bezel',(-w*.16,height*.62,z+.03),(w*.56,height*.56,.04),silver,.028)
    box('Display',(-w*.16,height*.62,z+.056),(w*.52,height*.51,.02),screen,.02)
    controls={
-    'supply':[('voltage-dial',.68,'V ADJ')],
+    'supply':[('voltage-dial',.68,'V ADJ'),('current-dial',.32,'I LIMIT')],
     'scope':[('scope-time',.68,'TIME'),('scope-gain',.32,'VOLTS')],
-    'generator':[('signal-frequency',.68,'FREQ')]
+    'generator':[('signal-frequency',.68,'FREQ'),('amplitude-dial',.32,'AMPL')]
    }[kind]
    for control,yy,legend in controls:
     x=w*.33
@@ -103,6 +103,10 @@ def run(kind):
    key=box('Power key' if kind=='supply' else 'Run key',(-w*.32,.18,z+.066),(.17,.077,.065),blue,.017)
    key['control']=control
    text('POWER' if kind=='supply' else 'RUN',(-w*.32,.25,z+.04),.045,white,True)
+   if kind=='scope':
+    for i,x in enumerate((-.28,-.07,.21,.42)):
+     cyl('Scope input shell',(x,.245,z+.073),.069,.09,silver,True)
+     cyl('Scope input centre',(x,.245,z+.128),.039,.029,red if i%2==0 else dark,True)
    if kind=='generator':
     box('Waveform selection',(-.16,.18,z+.057),(.22,.079,.048),blue,.012)['control']='signal-wave'
     text('WAVE',(-.16,.26,z+.04),.050,white,True)

@@ -23,7 +23,7 @@ for(const path of paths){
 }
 const release=build.digest('hex');
 const files=paths.filter(path=>path!=='app/school.mjs');
-const immersiveCore=new Set(['app/immersive/chemistry.mjs','app/immersive/breadboard.mjs']);
+const immersiveCore=new Set(['app/immersive/chemistry.mjs','app/immersive/breadboard.mjs','app/immersive/bench-instruments.mjs','app/immersive/signals.mjs']);
 const eager=files.filter(path=>(!path.startsWith('app/immersive/')||immersiveCore.has(path))&&(!path.startsWith('app/omega/')||['app/omega/network.mjs','app/omega/schematic.mjs',
   'app/omega/science-graph.mjs','app/omega/mechanics.mjs','app/omega/procedures.mjs'].includes(path)));
 const worker=`const PREFIX='iraq-lab-';

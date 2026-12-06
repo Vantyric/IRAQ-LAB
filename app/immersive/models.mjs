@@ -38,7 +38,7 @@ export function scienceScene(state,drag,effect,hand){
   o.feature('tare',[sx+.63,.49,sz+.42],.13,{kind:'button'});
   o.feature('mass',[sx,.54,sz+.39],.26,{kind:'button'});
   const [hx,hz]=scienceLocations.hotplate;
-  benchUnit(o,'hotplate',hx,hz,{text:state.temperature+' °C',line:'HEAT STEP +5 °C'});
+  benchUnit(o,'hotplate',hx,hz,{text:Number(state.temperature.toFixed(1))+' °C',line:'HEAT STEP +5 °C'});
   o.feature('heat',[hx+.63,.50,hz+.43],.13,{kind:'button'});
   const [mx,mz]=scienceLocations.meter;
   benchUnit(o,'ph',mx,mz,state.last?.type==='ph'?state.last.value.toFixed(2)+' pH':'STANDBY');
@@ -157,9 +157,10 @@ export function breadboardScene(state,result,hot,pending,drag,selected,view={tim
   }
   const [sx,sz]=supplyAt;
   const powerStatus=['short','overcurrent'].includes(result.fault)?'TRIP':state.power?state.voltage.toFixed(2)+' V':'OFF';
-  const supply=benchUnit(o,'supply',sx,sz,{text:powerStatus,line:state.power&&!result.fault?((result.load??0)*1000).toFixed(2)+' mA · '+(result.load*state.voltage).toFixed(3)+' W':'DC OUTPUT'},
-    {'voltage-dial':[3.3,5,6,9].indexOf(state.voltage)*-.65});
-  o.feature('voltage-dial',supply.dial,.19,{kind:'dial'});
+  const supply=benchUnit(o,'supply',sx,sz,{text:powerStatus,line:state.power&&!result.fault?((result.dcLoad??result.load??0)*1000).toFixed(2)+' mA · '+((result.dcLoad??result.load??0)*state.voltage).toFixed(3)+' W':'DC OUTPUT'},
+    {'voltage-dial':[3.3,5,6,9].indexOf(state.voltage)*-.65,'current-dial':[.01,.025,.05].indexOf(state.currentLimit??.05)*-.9});
+  o.feature('voltage-dial',supply.dial,.17,{kind:'dial'});
+  o.feature('current-dial',[supply.dial[0],.32,supply.dial[2]],.17,{kind:'dial'});
   o.feature('power',[sx-.73,.18,sz+.76],.14,{kind:'button'});
   const [mx,mz]=meterAt;
   const m=result.meter;
@@ -167,41 +168,54 @@ export function breadboardScene(state,result,hot,pending,drag,selected,view={tim
   o.feature('meter-dial',meter.dial,.19,{kind:'dial'});
 
   o.feature('read-meter',meter.screen,.24,{kind:'button'});
-  const signal=state.signal??defaultSignal;
+  const signal={...defaultSignal,...state.signal};
   const [fx,fz]=[-2.3,-2.98];
   const generator=benchUnit(o,'generator',fx,fz,{text:signal.enabled?signal.frequency+' Hz':'STANDBY',
-    line:signal.waveform.toUpperCase()+' · 1 V PEAK'},{'signal-frequency':Math.log10(signal.frequency)*-.75});
+    line:signal.waveform.toUpperCase()+' · '+signal.peak.toFixed(1)+' V PK'},{'signal-frequency':Math.log10(signal.frequency)*-.75,'amplitude-dial':signal.peak*-.5});
   o.feature('signal-frequency',generator.dial,.17,{kind:'dial'});
+  o.feature('amplitude-dial',[generator.dial[0],.32,generator.dial[2]],.17,{kind:'dial'});
   o.feature('signal-power',[fx-.76,.18,fz+.76],.125,{kind:'button'});
   o.feature('signal-wave',[fx-.16,.18,fz+.76],.125,{kind:'button'});
   const [ox,oz]=[1.42,-2.99];
-  const scope=benchUnit(o,'scope',ox,oz,{text:m?.frequency?m.frequency+' Hz RMS':state.meter==='scope'&&m?.points?'STEP RESPONSE':'PRESS RUN',
-    trace:m?.points,time:m?.frequency?4*view.time/m.frequency:(m?.points?.at(-1).x??.5)*view.time/.5,gain:view.gain},{'scope-time':view.time*3,'scope-gain':view.gain*.12});
+  const displayed=view.frozen??result;
+  const a=displayed.meter,b=displayed.channelB,reference=a?.points?a:b;
+  const screenTime=reference?.frequency?4*view.time/reference.frequency:(reference?.points?.at(-1).x??.5)*view.time/.5;
+  const scope=benchUnit(o,'scope',ox,oz,{text:view.frozen?'HOLD':a?.metrics?.frequency?a.metrics.frequency.toFixed(1)+' Hz · A + B':
+    state.meter==='scope'&&reference?.points?'STEP RESPONSE':'PRESS RUN',
+    trace:state.meter==='scope'||view.frozen?a?.points:null,traceB:b?.points,time:screenTime,gain:view.gain,
+    trigger:view.trigger,offset:view.offset},{'scope-time':view.time*3,'scope-gain':view.gain*.12});
   o.feature('scope',[ox-.66,.18,oz+.76],.13,{kind:'button'});
   o.feature('scope-time',scope.dial,.17,{kind:'dial'});
   o.feature('scope-gain',[scope.dial[0],.32,scope.dial[2]],.17,{kind:'dial'});
   o.feature('read-meter',scope.screen,.27,{kind:'button',controlId:'scope-screen'});
-  const meterSockets={red:[mx+.62,.49,mz+.44],black:[mx+.24,.49,mz+.44]};
-  for(const [lead,color] of [['red','#fb8b7b'],['black','#263f52']]){
-    const contact=state.probe[lead]?holePoint(state.probe[lead]):[mx+(lead==='red'?-1.28:1.05),.10,mz+1];
+  const meterSockets={red:state.meter==='scope'?[ox-.28,.245,oz+.81]:[mx+.62,.49,mz+.44],
+    black:state.meter==='scope'?[ox-.07,.245,oz+.81]:[mx+.24,.49,mz+.44],
+    'red-b':[ox+.21,.245,oz+.81],'black-b':[ox+.42,.245,oz+.81]};
+  for(const [lead,color] of [['red','#fb8b7b'],['black','#263f52'],['red-b','#e6be57'],['black-b','#566978']]){
+    const secondary=lead.endsWith('-b');
+    const pin=secondary?state.probeB?.[lead.split('-')[0]]:state.probe[lead];
+    if(secondary&&state.meter!=='scope'&&!pin)continue;
+    const contact=pin?holePoint(pin):secondary?[ox+(lead==='red-b'?-.86:.90),.16,oz+1.35]:
+      [mx+(lead==='red'?-1.28:1.05),.10,mz+1];
     if(drag?.id===lead){contact[0]=drag.at[0];contact[2]=drag.at[1];contact[1]=.5;}
     wire(o,meterSockets[lead],contact,color,.52);
     o.beam(contact,[contact[0],contact[1]+.22,contact[2]],.065,color);
     o.feature(lead,[contact[0],contact[1]+.17,contact[2]],.14,{kind:'probe'});
   }
-  for(const [pin,row,color] of [[.62,'P','#ed756e'],[.24,'N','#375269']]){
-    const socket=holePoint(row+'50');
-    const output=signal.enabled?[fx+.45,.24,fz+.85]:[sx+pin,1.04,sz+.32];
-    wire(o,output,socket,color,.36);
-  }
-  o.box(-1.25,.049,2.91,10.3,.096,1.30,'#21373e');
-  for(const [i,type] of ['W','R','C','LED','S','L'].entries()){
-    const x=-5.0+i*1.64,z=2.87;
+  const outputs=[];
+  if(!signal.enabled||signal.output==='aux')outputs.push({rows:['P','N'],at:[[sx+.62,1.04,sz+.32],[sx+.24,1.04,sz+.32]]});
+  if(signal.enabled)outputs.push({rows:signal.output==='aux'?['U','V']:['P','N'],at:[[fx+.45,.24,fz+.85],[fx+.45,.255,fz+.87]]});
+  for(const {rows,at} of outputs)for(let i=0;i<rows.length;i++)
+    wire(o,at[i],holePoint(rows[i]+'50'),i?'#375269':'#ed756e',.36);
+  o.box(-.80,.049,2.91,14.02,.096,1.30,'#21373e');
+  for(const [i,type] of ['W','R','C','LED','S','L','D','Z','RV'].entries()){
+    const x=-6.95+i*1.53,z=2.87;
     o.box(x,.112,z,1.39,.032,1.05,'#49656b');
     const at=drag?.id==='stock-'+type?drag.at:[x,z];
-    drawPart({id:'stock-'+type,type,value:type==='R'?330:1},
+    drawPart({id:'stock-'+type,type,value:type==='R'?330:type==='RV'?1000:1},
       [at[0]-.31,.14,at[1]],[at[0]+.31,.14,at[1]],true);
-    o.label([x,.137,z+.43],{W:'JUMPER',R:'330 Ω',C:'100 µF',LED:'LED',S:'SWITCH',L:'50 mH'}[type],{color:'#e1fdff',size:10});
+    o.label([x,.137,z+.43],{W:'JUMPER',R:'330 Ω',C:'100 µF',LED:'LED',S:'SWITCH',L:'50 mH',D:'DIODE',Z:'ZENER',RV:'R VAR'}[type],
+      {color:'#e1fdff',size:10});
   }
   for(const part of state.parts){
     const a=holePoint(part.a),b=drag?.id==='end-'+part.id?[drag.at[0],.46,drag.at[1]]:holePoint(part.b);
@@ -220,7 +234,18 @@ export function breadboardScene(state,result,hot,pending,drag,selected,view={tim
       return;
     }
     const [x,y,z]=m;
-    if(part.type==='R'){
+    if(part.type==='RV'){
+      o.beam(a,[x-.14,y+.21,z],.028,'#c1c7c9');o.beam(b,[x+.14,y+.21,z],.028,'#c1c7c9');
+      o.rings(x,y+.16,z,.21,.21,.19,'#566266',{sides:23});
+      o.rings(x,y+.35,z,.13,.13,.105,'#2e4450',{sides:18});
+      o.box(x,y+.467,z+(part.value/10000-.5)*.14,.033,.016,.14,'#e2ddc8');
+    }else if(part.type==='D'||part.type==='Z'){
+      const pin=t=>a.map((value,i)=>value+(b[i]-value)*t+(i===1?.14:0));
+      o.beam(a,pin(.32),.034,'#b0bec4');o.beam(pin(.68),b,.034,'#b0bec4');
+      o.beam(pin(.26),pin(.74),.105,part.type==='Z'?'#b76b4c':'#35424c');
+      o.beam(pin(.60),pin(.66),.110,'#dde2d8');
+      if(Math.abs(result.conducting?.[part.id]??0)>.0001)o.rings(x,y+.013,z,.13,.13,.012,'#7bbaa2',{sides:12});
+    }else if(part.type==='R'){
       const at=t=>a.map((v,i)=>v+(b[i]-v)*t+(i===1?.19:0));
       o.beam(a,at(.28),.038,'#b0c0c5');o.beam(at(.72),b,.038,'#b0c0c5');
       o.beam(at(.26),at(.74),.11,'#d8a97d');

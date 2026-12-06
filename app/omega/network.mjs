@@ -9,13 +9,13 @@ const neg=([a,b])=>[-a,-b];
 export const magnitude=([a,b])=>Math.hypot(a,b);
 export const phase=([a,b])=>Math.atan2(b,a)*180/Math.PI;
 
-function validate(parts){
-  if(!Array.isArray(parts)||!parts.length||parts.length>24)throw new Error('size');
+function validate(parts,{largeDC=false}={}){
+  if(!Array.isArray(parts)||!parts.length||parts.length>(largeDC?102:24))throw new Error('size');
   const ids=new Set();
   const nodes=new Set();
   for(const p of parts){
     if(!p||typeof p.id!=='string'||!/^[a-z][a-z0-9]{0,20}$/.test(p.id)||ids.has(p.id)||
-      !Object.hasOwn(bounds,p.type)||![p.a,p.b].every(n=>Number.isInteger(n)&&n>=0&&n<=48)||
+      !Object.hasOwn(bounds,p.type)||![p.a,p.b].every(n=>Number.isInteger(n)&&n>=0&&n<=(largeDC?104:48))||
       p.a===p.b||!Number.isFinite(p.value)||p.value<bounds[p.type][0]||p.value>bounds[p.type][1]||
       (p.ac!==undefined&&(!Number.isFinite(p.ac)||p.ac<0||p.ac>bounds[p.type][1]))||
       (p.angle!==undefined&&(!Number.isFinite(p.angle)||Math.abs(p.angle)>360)))throw new Error('component');
@@ -103,8 +103,9 @@ function prepare(parts,mode,frequency,step){
   };
 }
 
-export function measureNetwork(parts,{mode='dc',frequency=50}={}){
-  validate(parts);
+export function measureNetwork(parts,{mode='dc',frequency=50,benchDC=false}={}){
+  const largeDC=benchDC===true&&mode==='dc'&&Array.isArray(parts)&&parts.every(p=>['R','V','I'].includes(p?.type));
+  validate(parts,{largeDC});
   if(!['dc','ac'].includes(mode)||!Number.isFinite(frequency)||frequency<.001||frequency>1e6)throw new Error('frequency');
   return prepare(parts,mode,frequency,0)(0);
 }

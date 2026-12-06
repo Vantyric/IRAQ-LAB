@@ -1,22 +1,30 @@
-import {el,button,locale} from '../ui.mjs';
+import {scopeRows} from './signals.mjs';
+import {csv} from '../storage.mjs';
+import {el,button,locale,formField,download} from '../ui.mjs';
 import {format} from '../engine.mjs';
 import {plot} from '../plot.mjs';
-import {holes,group,components,defaultSignal,frequencies,waveforms,valuesFor,challenges,wiringPlan,circuitErrors,circuitStart,inspectCircuit,applyCircuit,circuitStep} from './breadboard.mjs';
+import {holes,group,components,defaultSignal,frequencies,waveforms,valuesFor,challenges,wiringPlan,circuitErrors,boardSchematic,circuitStart,inspectCircuit,applyCircuit,circuitStep} from './breadboard.mjs';
 import {breadboardScene} from './models.mjs';
 import {createStage} from './stage.mjs';
 import {t,pair,page,chooser,section,badge,results,persist,report,replaceControls,replaceContent} from './shared.mjs';
 
 const source='https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard/all';
 const bundleName=type=>pair(components[type]);
-const tools={W:'↝',R:'〰',C:'Ⅱ',LED:'◉',S:'⏽',L:'∿',red:'●',black:'●'};
+const leads=['red','black','red-b','black-b'];
+const tools={RV:'↗',D:'▷',Z:'↯','red-b':'●','black-b':'●',W:'↝',R:'〰',C:'Ⅱ',LED:'◉',S:'⏽',L:'∿',red:'●',black:'●'};
 export function circuitView(ctx){
   let state=structuredClone(ctx.data.immersive?.circuit??circuitStart());
   let reading=inspectCircuit(state),history=[],future=[],first=null,active='W',value=1,error=null,move=null,selected=null;
-  const scopeView={time:.5,gain:5};
+  const scopeView={time:.5,gain:5,trigger:'auto',offset:0,frozen:null};
   const palette=el('div',{class:'im-tool-grid'});
   const guidance=el('div',{class:'im-guide','aria-live':'polite'});
   const feedback=el('div',{class:'im-feedback',role:'status'});
   const inventory=el('div',{class:'im-installed'});
+  const netlist=el('div',{class:'im-netlist'});
+  const schematic=el('details',{},el('summary',{},t('مخطط العقد والتوصيل','Circuit connectivity')),netlist);
+  const toolSearch=el('input',{type:'search',placeholder:t('ابحث عن قطعة أو مجس','Find a component or probe')});
+  toolSearch.addEventListener('input',()=>refresh());
+  schematic.addEventListener('toggle',()=>{if(schematic.open)updateNetlist();});
   const meterRows=el('div',{class:'im-gauges'});
   const scope=el('div',{class:'im-scope'});
   const props=el('div',{class:'im-placement'});
@@ -29,10 +37,41 @@ export function circuitView(ctx){
     ['scope',t('راسم الإشارة','Oscilloscope')]],state.meter,mode=>dispatch({kind:'meter',mode}));
   const signalPower=button(t('شغّل مولد الإشارة','Enable generator'),
     ()=>dispatch({kind:'signal',settings:{enabled:!state.signal?.enabled}}),'im-btn');
-  const frequency=chooser(t('تردد المولّد','Generator frequency'),frequencies.map(f=>[String(f),f+' Hz']),
-    String(state.signal?.frequency??50),f=>dispatch({kind:'signal',settings:{frequency:Number(f)}}));
+  function numeric(label,key,min,max,step){
+    const input=el('input',{type:'number',min,max,step,value:state.signal?.[key]??defaultSignal[key]});
+    input.addEventListener('change',()=>{if(input.value!==''&&input.checkValidity())dispatch({kind:'signal',settings:{[key]:Number(input.value)}});
+      else input.value=state.signal?.[key]??defaultSignal[key];});
+    return {node:formField(label,input),input,key};
+  }
+  const signalInputs=[
+    numeric(t('تردد المولّد Hz','Generator frequency Hz'),'frequency',10,20000,1),
+    numeric(t('سعة القمة V','Peak amplitude V'),'peak',.1,5,.1),
+    numeric(t('إزاحة DC V','DC offset V'),'offset',-5,5,.1),
+    numeric(t('دورة المربعة 0–1','Square-wave duty 0–1'),'duty',.1,.9,.01)
+  ];
+  const output=chooser(t('سكك خرج المولّد','Generator output rails'),[['main','P / N'],['aux','U / V']],state.signal?.output??'main',
+    output=>dispatch({kind:'signal',settings:{output}}));
+  const currentLimit=chooser(t('حد تيار DC','DC current limit'),[[.01,'10 mA'],[.025,'25 mA'],[.05,'50 mA']].map(([x,label])=>[String(x),label]),
+    String(state.currentLimit??.05),value=>dispatch({kind:'current-limit',value:Number(value)}));
+  const trigger=chooser(t('زناد الراسم','Scope trigger'),[['auto',t('تلقائي','Auto')],['rising',t('صاعد','Rising')],['falling',t('هابط','Falling')]],'auto',
+    value=>{scopeView.trigger=value;stage.render();});
+  const position=chooser(t('موضع الإشارة','Vertical position'),[-.25,0,.25].map(x=>[String(x),String(x)]),'0',
+    value=>{scopeView.offset=Number(value);stage.render();});
+  const hold=button(t('جمّد الموجة','Hold waveform'),()=>{
+    scopeView.frozen=scopeView.frozen?null:{meter:reading.meter,channelB:reading.channelB};
+    hold.setAttribute('aria-pressed',String(!!scopeView.frozen));updateWaveExport();stage.render();
+  },'im-btn',{'aria-pressed':'false'});
   const wave=chooser(t('شكل الموجة','Waveform'),[['sine',t('جيبية','Sine')],['square',t('مربعة','Square')],
     ['triangle',t('مثلثية','Triangle')]],state.signal?.waveform??'sine',waveform=>dispatch({kind:'signal',settings:{waveform}}));
+  const exportTrace=button(t('نزّل نقاط الموجة','Download waveform points'),()=>{
+    const frame=scopeView.frozen??reading;
+    download('iraq-lab-scope.csv',csv([['time_s','channel_a_v','channel_b_v'],
+      ...scopeRows(frame.meter,frame.channelB)]),'text/csv;charset=utf-8');
+  },'im-btn');
+  function updateWaveExport(){
+    const frame=scopeView.frozen??reading;
+    exportTrace.disabled=!(frame.meter?.points||frame.channelB?.points);
+  }
   const task=chooser(t('المهمة','Exercise'),Object.entries(challenges).map(([id,c])=>[id,pair(c.title)]),state.task,id=>load(circuitStart(id)));
   const undo=button(t('تراجع','Undo'),()=>{
     if(history.length){future.push(state);state=history.pop();error=null;first=null;refresh();}
@@ -45,7 +84,7 @@ export function circuitView(ctx){
   const capture=button(t('ثبّت القراءة','Capture reading'),()=>dispatch({kind:'record'}),'primary im-btn');
   const stage=createStage({id:'circuit',title:t('لوحة breadboard وأجهزة القياس','Breadboard and instruments'),
     scene:({hot,drag})=>breadboardScene(state,reading,holes.includes(hot)?hot:null,first,drag,selected,scopeView),
-    canDrag:id=>['red','black'].includes(id)||/^(part|stock|end)-/.test(id??''),
+    canDrag:id=>leads.includes(id)||/^(part|stock|end)-/.test(id??''),
     targetFor:(tool,id)=>!tool?.startsWith('part-w')&&holes.includes(id),reduced:ctx.data.reduced,
     describe(id){
       if(id?.startsWith('stock-'))return pair(components[id.slice(6)])+' · '+t('اسحبها أو اضغط ثقبين','Drag or select two holes');
@@ -76,7 +115,7 @@ export function circuitView(ctx){
         else refresh();
         return;
       }
-      if(['red','black'].includes(id)){select(id);return;}
+      if(leads.includes(id)){select(id);return;}
       useHole(id);
     },
     onDrop(id,hole,at,delta){
@@ -97,9 +136,16 @@ export function circuitView(ctx){
       if(next!==value)dispatch({kind,[key]:next});
     };
     if(id==='voltage-dial')update([3.3,5,6,9],state.voltage,'voltage','value');
+    else if(id==='current-dial')update([.01,.025,.05],state.currentLimit??.05,'current-limit','value');
+    else if(id==='amplitude-dial'){
+      const peak=Math.max(.1,Math.min(5,Math.round(((state.signal?.peak??1)+delta*.1)*10)/10));
+      dispatch({kind:'signal',settings:{peak}});
+    }
     else if(id==='signal-frequency'){
       const f=state.signal?.frequency??defaultSignal.frequency;
-      dispatch({kind:'signal',settings:{frequency:frequencies[Math.min(frequencies.length-1,Math.max(0,frequencies.indexOf(f)+delta))]}});
+      const closest=frequencies.reduce((a,b)=>Math.abs(b-f)<Math.abs(a-f)?b:a);
+      dispatch({kind:'signal',settings:{frequency:frequencies[Math.min(frequencies.length-1,Math.max(0,frequencies.indexOf(closest)+delta))]}});
+
     }
     else if(id==='meter-dial')update(['V','A','Ω','scope'],state.meter,'meter','mode');
     else{
@@ -131,23 +177,33 @@ export function circuitView(ctx){
     history=[...history,state].slice(-36);future=[];state=next;first=null;move=null;active='W';value=1;error=null;refresh();
   }
   function select(id){
-    active=id;move=null;value=id==='R'?330:id==='C'?100e-6:id==='L'?.05:1;first=null;error=null;refresh();
+    active=id;move=null;value=id==='R'?330:id==='C'?100e-6:id==='L'?.05:id==='RV'?1000:id==='D'?.7:id==='Z'?3.3:1;first=null;error=null;refresh();
   }
   function useHole(hole){
     if(!holes.includes(hole))return;
     if(move){dispatch({kind:'move',...move,hole});return;}
-    if(['red','black'].includes(active)){dispatch({kind:'probe',lead:active,hole});return;}
+    if(leads.includes(active)){dispatch({kind:active.endsWith('-b')?'probe-b':'probe',lead:active.split('-')[0],hole});return;}
     if(!first){first=hole;pin.control.value=hole;refresh();return;}
     const a=first;first=null;
     dispatch({kind:'place',type:active,a,b:hole,value});
   }
+  function updateNetlist(){
+    const diagram=boardSchematic(state);
+    const entries=diagram.components.map(({id,a,b,type,value})=>el('li',{dir:'ltr'},
+      el('bdi',{},a+' ── '+id.toUpperCase()+' ['+type+'] '+value+' ── '+b)));
+    const groups=new Set(diagram.components.flatMap(part=>[part.a,part.b]));
+    netlist.replaceChildren(el('p',{dir:'ltr'},'DC  '+diagram.dc.join(' ↔ ')+'   ·   AC  '+diagram.ac.join(' ↔ ')),
+      el('ul',{},entries),el('ul',{},[...groups].map(node=>el('li',{dir:'ltr'},node+' = '+diagram.groups.get(node).join(' · ')))));
+  }
   function refresh(){
     if(selected&&!state.parts.some(p=>p.id===selected))selected=null;
-    reading=inspectCircuit(state);
+    reading=inspectCircuit(state);updateWaveExport();
     task.control.value=state.task;voltage.control.value=String(state.voltage);meter.control.value=state.meter;
     signalPower.textContent=state.signal?.enabled?t('أطفئ مولد الإشارة','Disable generator'):t('شغّل مولد الإشارة','Enable generator');
     signalPower.setAttribute('aria-pressed',String(!!state.signal?.enabled));
-    frequency.control.value=String(state.signal?.frequency??50);wave.control.value=state.signal?.waveform??'sine';
+    for(const entry of signalInputs)entry.input.value=state.signal?.[entry.key]??defaultSignal[entry.key];
+    output.control.value=state.signal?.output??'main';currentLimit.control.value=String(state.currentLimit??.05);
+    wave.control.value=state.signal?.waveform??'sine';
     undo.disabled=!history.length;redo.disabled=!future.length;
     power.textContent=state.power?t('أطفئ المصدر','Power off'):t('شغّل المصدر','Power on');
     power.setAttribute('aria-pressed',String(state.power));
@@ -166,39 +222,48 @@ export function circuitView(ctx){
         el('details',{},el('summary',{},t('اعرض اقتراحاً للتوصيل','Show a wiring suggestion')),
           el('ol',{},wiringPlan(state.task).map(part=>el('li',{},bundleName(part.type)+' · ',el('bdi',{},part.a+' → '+part.b),
             part.type==='R'?' · '+part.value+' Ω':part.type==='C'?' · '+Math.round(part.value*1e6)+' µF':''))))));
+    const query=toolSearch.value.trim().toLocaleLowerCase();
     replaceControls(palette,Object.keys(tools).map(id=>{
-      const name=id==='red'?t('المجس الأحمر','Red probe'):id==='black'?t('المجس الأسود','Black probe'):bundleName(id);
+      const name=leads.includes(id)?(id.startsWith('red')?t('المجس الأحمر','Red probe'):t('المجس الأسود','Black probe'))+(id.endsWith('-b')?' B':''):bundleName(id);
+      if(query&&!name.toLocaleLowerCase().includes(query)&&!id.toLowerCase().includes(query))return null;
       const node=button([el('span',{class:'im-tool-icon '+(id==='red'?'im-probe-red':''),'aria-hidden':'true'},tools[id]),name],
         ()=>select(id),'im-tool',{'data-control-key':id,'aria-pressed':String(active===id),draggable:Object.hasOwn(components,id)?'true':null});
       if(Object.hasOwn(components,id))node.addEventListener('dragstart',event=>event.dataTransfer.setData('application/x-iraq-component',id));
       return node;
-    }));
+    }).filter(Boolean));
+    if(schematic.open)updateNetlist();
     const values=valuesFor(active);
     replaceContent(props,values.length>1?chooser(t('قيمة العنصر','Component value'),values.map(x=>[String(x),
-      active==='C'?Math.round(x*1e6)+' µF':active==='L'?x*1000+' mH':x+' Ω']),String(value),x=>{value=Number(x);}).node:null,
+      active==='C'?Math.round(x*1e6)+' µF':active==='L'?x*1000+' mH':active==='Z'?x+' V':x+' Ω']),String(value),x=>{value=Number(x);}).node:null,
       first?button(t('ألغِ الطرف الأول','Cancel first terminal'),()=>{first=null;refresh();},'im-btn'):null);
     tip.textContent=move?t('اختَر ثقباً جديداً لهذا الطرف.','Choose a new hole for this terminal.'):first?t('الطرف الأول '+first+' ضمن '+group(first)+'. اختَر الطرف الثاني.',
       'First terminal '+first+' on '+group(first)+'. Place the second terminal.'):
-      ['red','black'].includes(active)?t('اختَر ثقباً لوضع المجس.','Choose a hole for the probe.'):
+      leads.includes(active)?t('اختَر ثقباً لوضع المجس.','Choose a hole for the probe.'):
         t('اختَر ثقب الطرف الأول ثم الثاني، أو اسحب القطعة من الشريط إلى الثقب الأول.','Pick two holes or drag the component from the tray to its first hole.');
     inventory.replaceChildren(...state.parts.map(part=>el('div',{class:'im-part'},el('bdi',{},part.id.toUpperCase()+' · '+part.a+' ↔ '+part.b),
       el('div',{class:'im-tray-row'},
         part.type==='S'?button(part.closed?t('افتح المفتاح','Open switch'):t('أغلق المفتاح','Close switch'),
           ()=>dispatch({kind:'switch',id:part.id}),'im-btn'):null,
-        part.type==='LED'?button(t('اقلب الطرفين','Reverse leads'),()=>dispatch({kind:'flip',id:part.id}),'im-btn'):null,
+        part.type==='RV'?chooser(t('قيمة المقاومة','Resistance'),valuesFor('RV').map(x=>[String(x),x+' Ω']),String(part.value),
+          x=>dispatch({kind:'adjust-part',id:part.id,value:Number(x)})).node:null,
+        ['LED','D','Z'].includes(part.type)?button(t('اقلب الطرفين','Reverse leads'),()=>dispatch({kind:'flip',id:part.id}),'im-btn'):null,
         button(t('حرّك الطرف','Move terminal'),()=>{move={id:part.id,end:'b'};first=null;refresh();pin.control.focus();},'im-btn',
           {'aria-label':t('حرّك طرف ','Move terminal ')+part.id}),
         button(t('أزل','Remove'),()=>dispatch({kind:'remove',id:part.id}),'im-btn',{'aria-label':t('أزل ','Remove ')+part.id})))));
     const trips=['short','overcurrent'].includes(reading.fault);
     const lamp=Object.values(reading.lamps??{}).some(x=>x>.001);
     const v=reading.meter?.value;
-    meterRows.replaceChildren(badge(state.signal?.enabled?'AC':'DC',trips?'TRIP':state.signal?.enabled?state.signal.frequency:state.power?state.voltage:'OFF',state.signal?.enabled?'Hz':'V'),
+    meterRows.replaceChildren(...[badge(state.signal?.enabled?'AC':'DC',trips?'TRIP':state.signal?.enabled?state.signal.frequency:state.power?state.voltage:'OFF',state.signal?.enabled?'Hz':'V'),
       badge(state.meter==='scope'?t('الراسم','Scope'):t('الملتيميتر','Multimeter'),Number.isFinite(v)?format(v,locale):'OL',
         reading.meter?.unit),
+      reading.channelB?badge(t('قناة B','Channel B'),Number.isFinite(reading.channelB.value)?format(reading.channelB.value,locale):'OL',reading.channelB.unit):null,
       badge('LED',lamp?'ON':'OFF',null),
-      badge(t('تيار المصدر','Supply current'),Number.isFinite(reading.load)?format(reading.load*1000,locale):'—','mA'));
+      badge(t('تيار المصدر','Supply current'),Number.isFinite(reading.load)?format(reading.load*1000,locale):'—','mA')].filter(Boolean));
     replaceContent(scope,reading.meter?.points?section(t('راسم الإشارة','Oscilloscope'),plot(reading.meter.points,{xLabel:'t [s]',yLabel:'V'}),
+      reading.channelB?.points?plot(reading.channelB.points,{xLabel:'CH B · t [s]',yLabel:'V'}):null,
       reading.meter.response?plot(reading.meter.response,{xLabel:'log₁₀ f [Hz]',yLabel:'Gain [dB]'}):null,
+      reading.meter.response?plot(reading.meter.response.map(p=>({x:p.x,y:p.phase})),{xLabel:'log₁₀ f [Hz]',yLabel:'Phase [°]'}):null,
+      reading.meter.metrics?el('p',{dir:'ltr'},'CH A · '+reading.meter.metrics.peakToPeak.toFixed(3)+' Vpp · '+reading.meter.metrics.rms.toFixed(3)+' V RMS'+(reading.meter.metrics.frequency?' · '+reading.meter.metrics.frequency.toFixed(1)+' Hz':'')):null,
       reading.meter.frequency?null:el('p',{class:'muted'},t('استجابة خطوة من مكثّف غير مشحون، بخطوة زمنية ثابتة.',
         'Step response from an initially discharged capacitor at a fixed time step.'))):null);
     const fault=error??reading.fault??(state.power&&reading.meter?.fault==='open'?'open':null);
@@ -214,15 +279,16 @@ export function circuitView(ctx){
   refresh();
   return page(t('مختبر الدوائر 3D','3D electronics lab'),t('ركّب الدائرة بيدك، وصّل المجسّين، وشخّص سبب العطل.','Build a circuit, place the probes and diagnose what went wrong.'),
     el('div',{class:'im-column'},mobileGuide,stage.section,meterRows,
-      section(t('صينية المكوّنات والمجسّات','Components and probes'),palette,props,tip,
+      section(t('صينية المكوّنات والمجسّات','Components and probes'),formField(t('ابحث في المخزون','Search inventory'),toolSearch),palette,props,tip,
         el('details',{},el('summary',{},t('اختيار الثقب بلوحة المفاتيح','Choose a hole using the keyboard')),
           el('div',{class:'im-tray-row'},pin.node,button(t('ضع في الثقب','Use hole'),()=>useHole(pin.control.value),'im-btn'))),feedback),scope),
     el('aside',{class:'im-column'},section(t('بطاقة التجربة','Experiment card'),task.node,guidance,
       el('div',{class:'im-tray-row'},button(t('حمّل مثالاً مركّباً','Load worked setup'),()=>load(circuitStart(state.task,true)),'im-btn'))),
-      section(t('أجهزة القياس','Instruments'),el('div',{class:'im-fields'},voltage.node,meter.node),
+      section(t('أجهزة القياس','Instruments'),el('div',{class:'im-fields'},voltage.node,meter.node,currentLimit.node),
         el('div',{class:'im-tray-row'},power,capture),el('p',{class:'muted'},t('مجس أحمر للقياس ومجس أسود للمرجع. اختر Ω بعد إطفاء التغذية.',
           'Use red for measurement and black for reference. Switch the supply off before choosing Ω.'))),
-      section(t('مولّد الإشارة','Function generator'),el('div',{class:'im-fields'},frequency.node,wave.node),signalPower),
-      section(t('العناصر المثبّتة','Installed components'),inventory)),
+      section(t('الراسم','Oscilloscope'),trigger.node,position.node,hold,exportTrace),
+      section(t('مولّد الإشارة','Function generator'),el('div',{class:'im-fields'},...signalInputs.map(i=>i.node),wave.node,output.node),signalPower),
+      section(t('العناصر المثبّتة','Installed components'),schematic,inventory)),
     log.panel,el('div',{class:'im-tray-row'},free,undo,redo,button(t('افرغ اللوحة','Clear board'),()=>load(circuitStart(state.task)),'im-btn')));
 }

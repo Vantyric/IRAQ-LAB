@@ -61,6 +61,18 @@ export const scienceStart=(task='dilution')=>({
   sample:0,base:0,water:0,temperature:25,tare:0,contents:null,residue:false,
   bottles:freshBottles(),probe:false,last:null,completed:[],errors:[],readings:[]
 });
+export const liquidVolume=s=>s.sample+s.water+s.base;
+export function solutionProperties(s){
+  const volume=liquidVolume(s);
+  return {volume,density:volume?1:null,soluteM:volume?1e-3*(s.sample+s.base)/volume:null,
+    excessM:volume?1e-3*(s.sample-s.base)/volume:null,spill:s.spill??0};
+}
+function addLiquid(s,tool,volume){
+  const initial=liquidVolume(s);
+  // Virtual solutions have equal heat capacities per unit volume; source bottles start at 25 °C.
+  s.temperature=(initial*s.temperature+volume*25)/(initial+volume);
+  s[tool]+=volume;s.last=null;s.probe=false;
+}
 export function phReading(sample,water,base=0){
   const total=sample+water+base;
   if(total<=0)throw new Error('dry');
@@ -111,25 +123,32 @@ export function applyScience(previous,action){
       }else if(target==='beaker'){
         if(!['bench','scale','hotplate'].includes(s.beaker))return reject('placement');
         if(!s.contents)return reject('empty');
-        if(s.sample+s.water+s.base>=40)return reject('overflow');
-        event='dispense-'+s.contents;perform=()=>{s[s.contents]+=10;s.contents=null;s.last=null;s.probe=false;};
+        if(liquidVolume(s)+10>40)return reject('overflow');
+        event='dispense-'+s.contents;perform=()=>{addLiquid(s,s.contents,10);s.contents=null;};
       }else if(target==='waste'){
         perform=()=>{s.contents=null;};
       }else return reject('target');
       break;
-    case 'pour':
-      if(!sources.includes(tool)||target!=='beaker')return reject('target');
+    case 'pour':{
+      const volume=action.volume??10;
+      if(!sources.includes(tool)||target!=='beaker'||!Number.isInteger(volume)||volume<1||volume>40)return reject('target');
       if(s.beaker==='shelf')return reject('placement');
-      if(s.bottles[tool]<10)return reject('stock');
-      if(s.sample+s.water+s.base>=40)return reject('overflow');
+      if(s.bottles[tool]<volume)return reject('stock');
+      const accepted=Math.min(volume,40-liquidVolume(s));
+      if(accepted<volume&&(action.spill!==true||s.guided))return reject('overflow');
       event='dispense-'+tool;
-      perform=()=>{s.bottles[tool]-=10;s[tool]+=10;s.last=null;s.probe=false;};
+      perform=()=>{
+        s.bottles[tool]-=volume;
+        if(accepted)addLiquid(s,tool,accepted);
+        if(accepted<volume)s.spill=(s.spill??0)+volume-accepted;
+      };
       break;
+    }
     case 'probe':
       if(target!=='beaker')return reject('target');
       if(s.beaker==='shelf')return reject('placement');
       if(!s.sample&&!s.base&&!s.water)return reject('dry');
-      if(s.temperature!==25)return reject('heated');
+      if(Math.abs(s.temperature-25)>1e-8)return reject('heated');
       event=s.task==='neutral'&&s.completed.includes('ph')?'ph-final':'ph';perform=()=>{s.last={type:'ph',value:phReading(s.sample,s.water,s.base),unit:'pH'};s.probe=true;};break;
     case 'tare':
       if(s.beaker!=='scale')return reject('emptyScale');
@@ -158,12 +177,13 @@ export function scaleValue(s){return s.beaker==='scale'?mass(s):null;}
 
 export function verifyScience(s){
   if(!s||!Object.hasOwn(scienceTasks,s.task)||typeof s.guided!=='boolean'||typeof s.ppe!=='boolean'||
-     !['shelf','bench','scale','hotplate'].includes(s.beaker)||![s.sample,s.water,s.base??0].every(v=>Number.isInteger(v)&&v>=0&&v%10===0)||
-     s.sample+s.water+(s.base??0)>40||![25,30,35,40,45,50,55,60].includes(s.temperature)||!Number.isFinite(s.tare)||s.tare<0||s.tare>82.3||
+     !['shelf','bench','scale','hotplate'].includes(s.beaker)||![s.sample,s.water,s.base??0].every(v=>Number.isInteger(v)&&v>=0)||
+     s.sample+s.water+(s.base??0)>40||(!Number.isFinite(s.temperature)||s.temperature<25||s.temperature>60)||!Number.isFinite(s.tare)||s.tare<0||s.tare>82.3||
      ![null,'sample','water','base'].includes(s.contents)||![false,true,'sample','base'].includes(s.residue)||typeof s.box!=='boolean'||typeof s.probe!=='boolean'||
      !['flask','tube'].every(key=>['shelf','bench','rack'].includes(s.accessories?.[key])))throw new Error('science session');
   const bottles=s.bottles??freshBottles();
-  if(!sources.every(id=>Number.isInteger(bottles[id])&&bottles[id]>=0&&bottles[id]<=bottleCapacity&&bottles[id]%10===0))throw new Error('stock');
+  if(!sources.every(id=>Number.isInteger(bottles[id])&&bottles[id]>=0&&bottles[id]<=bottleCapacity))throw new Error('stock');
+  if(s.spill!==undefined&&(!Number.isInteger(s.spill)||s.spill<0||s.spill>300))throw Error('spill');
   const orientation={};
   for(const id of ['beaker','sample','water','base','flask','tube']){
     const angle=s.orientation?.[id];
@@ -182,7 +202,7 @@ export function verifyScience(s){
       throw new Error('measurement');
     return {type:row.type,value:row.value,unit:row.unit,...(extra?{volume:row.volume,temperature:row.temperature}:{})};
   };
-  return {...(Object.keys(orientation).length?{orientation}:{}),bottles:Object.fromEntries(sources.map(id=>[id,bottles[id]])),task:s.task,guided:s.guided,ppe:s.ppe,beaker:s.beaker,accessories:{flask:s.accessories.flask,tube:s.accessories.tube},box:s.box,
+  return {...(Object.keys(orientation).length?{orientation}:{}),...(s.spill===undefined?{}:{spill:s.spill}),bottles:Object.fromEntries(sources.map(id=>[id,bottles[id]])),task:s.task,guided:s.guided,ppe:s.ppe,beaker:s.beaker,accessories:{flask:s.accessories.flask,tube:s.accessories.tube},box:s.box,
     sample:s.sample,base:s.base??0,water:s.water,temperature:s.temperature,tare:s.tare,contents:s.contents,residue:s.residue===true?'sample':s.residue,probe:s.probe,
     last:s.last===null?null:measurement(s.last),completed:[...s.completed],errors:[...s.errors],readings:s.readings.map(row=>measurement(row,true))};
 }

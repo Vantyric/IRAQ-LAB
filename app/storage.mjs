@@ -1,3 +1,4 @@
+import {validateOptics,validateSpin} from './immersive/bench-instruments.mjs';
 import {modelById} from './catalog/index.mjs';
 import {compile,run} from './engine.mjs';
 import {verifySchematic} from './omega/schematic.mjs';
@@ -51,6 +52,8 @@ export function checkBackup(data) {
   if(data.immersive!==undefined){
     if(!record(data.immersive))throw new Error('Invalid immersive session.');
     if(data.immersive.science!==undefined)output.immersive.science=verifyScience(data.immersive.science);
+    if(data.immersive.optics!==undefined)output.immersive.optics=validateOptics(data.immersive.optics);
+    if(data.immersive.spin!==undefined)output.immersive.spin=validateSpin(data.immersive.spin);
     if(data.immersive.circuit!==undefined)output.immersive.circuit=verifyBreadboard(data.immersive.circuit);
   }
   if(data.circuits!==undefined){

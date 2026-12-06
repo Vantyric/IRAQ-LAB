@@ -1,9 +1,11 @@
+import {walkRoom} from './walkway.mjs';
 import {pickThree} from './three-renderer.mjs';
 import {camera,drawSpace} from './space.mjs';
 import {el,button,lang,notify,download} from '../ui.mjs';
 
-export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,reduced,onAdjust,onDelete,describe,onRotate}){
-  const options={yaw:.28,pitch:.59,zoom:1,target:[0,.48,0]};
+export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,reduced,onAdjust,onDelete,describe,onRotate,initialView={},inspectAt}){
+  const home={yaw:.28,pitch:.59,zoom:1,target:[0,.48,0],...initialView};
+  const options={...home};
   let pending=false,points=[],drag=null,hot=null,position=null,frame=0,measurements=[],showFlat=false,pan=false,cached=null,hand=null,handEnabled=false;
   const walkingKeys=new Set();
   let walkFrame=0,walkTime=0;
@@ -58,7 +60,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
   }
   canvas.addEventListener('assetready',()=>render());
   function reset(){
-    options.walk=null;options.target=[0,.48,0];options.yaw=.28;options.pitch=.59;options.zoom=1;position=null;hot=null;pan=false;shift.setAttribute('aria-pressed','false');render(true);
+    Object.assign(options,home,{walk:null});position=null;hot=null;pan=false;shift.setAttribute('aria-pressed','false');render(true);
   }
   const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
   const land=(x,y)=>{
@@ -80,8 +82,9 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     if(drag&&Math.hypot(x-drag.origin[0],y-drag.origin[1])>5&&(drag.id==='pan'||drag.adjust||canDrag(drag.id))){
       drag.active=true;
       if(drag.id==='pan'){
-        options.yaw=clamp(options.yaw+(x-drag.previous[0])/480,-1,1);
-        options.pitch=clamp(options.pitch+(y-drag.previous[1])/480,.28,1.28);
+        const yaw=options.yaw+(x-drag.previous[0])/480;
+        options.yaw=options.walk?yaw%(Math.PI*2):clamp(yaw,-1,1);
+        options.pitch=clamp(options.pitch+(y-drag.previous[1])/480,options.walk?-.5:.28,1.28);
       }else if(drag.adjust){
         const delta=Math.trunc(((x-drag.origin[0])-(y-drag.origin[1]))/24);
         if(delta!==(drag.delta??0)){onAdjust?.(drag.id,delta-(drag.delta??0));drag.delta=delta;}
@@ -158,8 +161,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     walkTime=now;
     const [dx,dz]=[...walkingKeys].reduce(([x,z],key)=>[x+steps[key][0],z+steps[key][1]],[0,0]);
     const scale=distance/(Math.hypot(dx,dz)||1),c=Math.cos(options.yaw),s=Math.sin(options.yaw);
-    options.walk[0]=clamp(options.walk[0]+(dx*c+dz*s)*scale,-7,7);
-    options.walk[2]=clamp(options.walk[2]+(-dx*s+dz*c)*scale,4.7,9);
+    options.walk=walkRoom(options.walk,(dx*c+dz*s)*scale,(-dx*s+dz*c)*scale,id!=='circuit');
     render();walkFrame=requestAnimationFrame(walkAt);
   }
   canvas.addEventListener('keydown',event=>{
@@ -180,7 +182,8 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     if(options.walk)return;event.preventDefault();options.zoom=clamp(options.zoom-event.deltaY*.001,.65,3.8);render();
   },{passive:false});
   const actions=el('div',{class:'im-camera'},
-    shift,handButton,onRotate?button(lang('دوّر الأداة','Rotate tool'),onRotate,'im-btn'):null,button(lang('منظور الطالب','First person'),()=>{options.walk=[0,2.9,7.8];options.yaw=0;options.pitch=.28;pan=false;shift.setAttribute('aria-pressed','false');canvas.focus();hint.textContent=lang('تحرك بالأسهم واسحب للنظر','Walk with arrows and drag to look');render();},'im-btn'),button(lang('فحص قريب','Inspect'),()=>{options.walk=null;const point=points.find(p=>p.id===position)||points.find(p=>p.id===(id==='science'?'beaker':'A30'));if(point)options.target=point.at.slice();options.zoom=id==='circuit'?3.0:2.2;render();},'im-btn'),button(lang('من الأعلى','Top view'),()=>{options.walk=null;options.yaw=0;options.pitch=1.29;render();},'im-btn'),
+    shift,handButton,onRotate?button(lang('دوّر الأداة','Rotate tool'),onRotate,'im-btn'):null,button(lang('منظور الطالب','First person'),()=>{options.walk=[0,2.9,7.8];options.yaw=0;options.pitch=.28;pan=false;shift.setAttribute('aria-pressed','false');canvas.focus();hint.textContent=lang('تحرك بالأسهم واسحب للنظر','Walk with arrows and drag to look');render();},'im-btn'),button(lang('فحص قريب','Inspect'),()=>{options.walk=null;const point=points.find(p=>p.id===position)||points.find(p=>p.id===(id==='science'?'beaker':'A30'));if(point)options.target=point.at.slice();
+    else if(inspectAt)options.target=inspectAt;options.zoom=id==='circuit'?3.0:2.2;render();},'im-btn'),button(lang('من الأعلى','Top view'),()=>{options.walk=null;options.yaw=0;options.pitch=1.29;render();},'im-btn'),
     button('＋',()=>{options.zoom=clamp(options.zoom+.13,.65,3);render();},'im-btn',{'aria-label':lang('قرّب','Zoom in')}),
     button('−',()=>{options.zoom=clamp(options.zoom-.13,.65,3);render();},'im-btn',{'aria-label':lang('بعّد','Zoom out')}),
     button(lang('أعد المنظر','Reset view'),reset,'im-btn'),quality,flatButton,

@@ -32,20 +32,27 @@ export function updateDisplay(display,reading){
   const {width:w,height:h}=canvas;
   ctx.fillStyle='#081519';ctx.fillRect(0,0,w,h);
   ctx.fillStyle='#9ef8be';
-  if(reading?.trace){
-    const {trace,time,gain}=reading;
+  if(reading?.trace||reading?.traceB){
+    const {trace,traceB,time,gain,trigger,offset}=reading;
     ctx.strokeStyle='#23464a';ctx.lineWidth=1;ctx.beginPath();
     for(let x=0;x<=w;x+=w/10){ctx.moveTo(x,0);ctx.lineTo(x,h);}
     for(let y=0;y<=h;y+=h/8){ctx.moveTo(0,y);ctx.lineTo(w,y);}
     ctx.stroke();
     ctx.save();ctx.beginPath();ctx.rect(0,22,w,h-44);ctx.clip();
-    ctx.strokeStyle='#7df8cc';ctx.lineWidth=3;ctx.beginPath();
-    const start=trace[0].x;
-    for(const [i,p] of trace.entries()){
-      const x=(p.x-start)/time*w,y=h*.55-p.y/gain*h*.43;
-      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    const primary=trace??traceB;
+    const crossing=trigger==='auto'?null:primary.find((p,i)=>i>0&&(trigger==='rising'?
+      primary[i-1].y<0&&p.y>=0:primary[i-1].y>0&&p.y<=0));
+    const start=crossing?.x??primary[0].x;
+    function draw(points,color){
+      if(!points)return;
+      ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();
+      for(const [i,p] of points.entries()){
+        const x=(p.x-start)/time*w,y=h*(.55+(offset??0))-p.y/gain*h*.43;
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();ctx.restore();
+    draw(trace,'#7df8cc');draw(traceB,'#fed887');ctx.restore();
     ctx.font='22px monospace';ctx.fillText(reading.text,12,20);
     ctx.fillStyle='#6c9f9a';ctx.fillText(`${time*1000} ms  ·  ±${gain} V`,12,h-8);
   }else{
