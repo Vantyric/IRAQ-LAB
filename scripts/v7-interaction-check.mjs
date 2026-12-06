@@ -132,6 +132,16 @@ try{
   assert.equal(savedScience.orientation.beaker,1);
   assert.equal(savedScience.bottles.water,80);
   await page.locator('.im-hud [aria-expanded]').click();
+  await drag(vessel,tool('hotplate'));
+  await click(tool('heat'));
+  await gauge('الحرارة','30');
+  await screenshot('V7-science-heated');
+  const warmedVessel=[tool('hotplate')[0],.77+.62,tool('hotplate')[2]];
+  await drag(warmedVessel,tool('scale'));
+  await click(tool('tare'));
+  await gauge('الميزان','0');
+  await click(tool('mass'));
+  await screenshot('V7-science-balance');
   await page.getByRole('button',{name:'منظور الطالب',exact:true}).click();
   await page.keyboard.down('KeyA');await page.waitForTimeout(360);await page.keyboard.up('KeyA');
   await screenshot('V7-science-first-person');
