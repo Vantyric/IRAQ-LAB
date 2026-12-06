@@ -1,3 +1,4 @@
+import {build as bundle} from 'esbuild';
 import {cp,mkdir,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -11,6 +12,7 @@ await rm(dist,{recursive:true,force:true});
 await mkdir(dist);
 await cp(join(root,'public'),dist,{recursive:true});
 await cp(join(root,'app'),join(dist,'app'),{recursive:true});
+await bundle({entryPoints:[join(root,'app/immersive/three-renderer.mjs')],bundle:true,format:'esm',outfile:join(dist,'app/immersive/three-renderer.mjs')});
 for(const size of [192,512]) await writeFile(join(dist,'icon-'+size+'.png'),icon(size));
 const paths=(await readdir(dist,{recursive:true,withFileTypes:true})).filter(x=>x.isFile())
   .map(x=>relative(dist,join(x.parentPath,x.name)).split('\\').join('/')).sort();

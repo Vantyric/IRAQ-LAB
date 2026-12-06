@@ -1,3 +1,4 @@
+import {pickThree} from './three-renderer.mjs';
 import {camera,drawSpace} from './space.mjs';
 import {el,button,lang,notify,download} from '../ui.mjs';
 
@@ -17,6 +18,8 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     return [(event.clientX-r.left)*canvas.width/r.width,(event.clientY-r.top)*canvas.height/r.height];
   }
   function pick(x,y,test=()=>true){
+    const hit=!showFlat&&pickThree(canvas,x,y,test);
+    if(hit)return points.find(p=>p.id===hit.id);
     return points.filter(item=>test(item)&&Math.hypot(x-item.x,y-item.y)<=item.r)
       .sort((a,b)=>Math.hypot(x-a.x,y-a.y)/a.r-Math.hypot(x-b.x,y-b.y)/b.r||a.depth-b.depth)[0];
   }
@@ -48,6 +51,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
   function render(){
     if(!pending){pending=true;requestAnimationFrame(paint);}
   }
+  canvas.addEventListener('assetready',render);
   function reset(){
     options.walk=null;options.target=[0,.48,0];options.yaw=.28;options.pitch=.59;options.zoom=1;position=null;hot=null;render();
   }

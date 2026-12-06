@@ -15,10 +15,12 @@ export function gallery(){
   const id=choice.value,o=asset(id),v=control=>Number(control.lastChild.value),angle=v(light);
   drawSpace(canvas,o,{yaw:v(yaw),pitch:v(pitch),zoom:v(zoom),target:[0,.37,0],lamp:[Math.sin(angle),.95,Math.cos(angle)]},null,null,ports.checked?o.features.map(f=>f.id):[]);
   download.href='./assets/models/'+id+'.glb';
-  const tris=o.faces.reduce((n,f)=>n+f.vertices.length-2,0);
+  const stats=JSON.parse(canvas.dataset.renderInfo||'{}');
+  const tris=(stats.assetTriangles??[]).reduce((a,b)=>a+b,0)+o.faces.reduce((n,f)=>n+f.vertices.length-2,0);
   output.textContent=names[id]+' · In Review · '+tris+' triangles';
   fetch(download.href,{method:'HEAD'}).then(r=>{if(choice.value===id&&r.ok)output.textContent=names[id]+' · In Review · '+tris+' triangles · '+Number(r.headers.get('content-length')).toLocaleString()+' B';}).catch(()=>{});
  }
+ canvas.addEventListener('assetready',render);
  controls.addEventListener('input',render);requestAnimationFrame(render);
  return el('div',{class:'wrap page'},link('#immersive',lang('المختبرات','Labs'),'back','arrow'),el('h1',{},'3D Asset Gallery'),controls,canvas,output);
 }

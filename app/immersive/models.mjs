@@ -60,7 +60,7 @@ export function scienceScene(state,drag){
   const base=drag?.id==='beaker'?.18:['scale','hotplate'].includes(state.beaker)?.62:0;
   const fluid=state.sample>state.base?'#e4b261':state.base>state.sample?'#9d82db':'#58b8c4';
   if(base>0){
-    const proxy={...o,rings:(x,y,z,...args)=>o.rings(x,y+base,z,...args),box:(x,y,z,...args)=>o.box(x,y+base,z,...args)};
+    const proxy={...o,assets:{push:item=>o.assets.push({...item,at:[item.at[0],item.at[1]+base,item.at[2]]})},rings:(x,y,z,...args)=>o.rings(x,y+base,z,...args),box:(x,y,z,...args)=>o.box(x,y+base,z,...args)};
     beaker(proxy,bx,bz,.58,1.23,(state.sample+state.water+state.base)/40,fluid);
   }else beaker(o,bx,bz,.58,1.23,(state.sample+state.water+state.base)/40,fluid);
   spot('beaker',[bx,bz],.77+base,.67);
@@ -120,6 +120,7 @@ export function breadboardScene(state,result,hot,pending,drag){
     const [x,y,z]=holePoint(hole);
     const marked=hot&&group(hot)===group(hole),picked=hole===pending;
     o.face([[x-.044,y,z+.045],[x+.044,y,z+.045],[x+.044,y,z-.045],[x-.044,y,z-.045]],picked?'#ffbe68':marked?'#63bbab':'#34434a');
+    o.faces.at(-1).socket=true;
     o.feature(hole,[x,y+.035,z],.06,{minRadius:2,kind:'hole'});
   }
   for(const row of letters){
@@ -146,12 +147,12 @@ export function breadboardScene(state,result,hot,pending,drag){
   if(m?.points){
     for(let i=1;i<m.points.length;i++){
       const begin=m.points[i-1].y,end=m.points[i].y;
-      const coord=(value,index)=>[ox-.89+index*1.45/(m.points.length-1),.62+Math.max(0,Math.min(1,value/state.voltage))*.59,oz+.63];
+      const coord=(value,index)=>[ox-.85+index*1.0/(m.points.length-1),.58+Math.max(0,Math.min(1,value/state.voltage))*.58,oz+.77];
       o.beam(coord(begin,i-1),coord(end,i),.016,'#83f1cf');
     }
   }
   o.feature('scope',[ox,.60,oz],.85,{kind:'instrument'});
-  const meterSockets={red:[mx+.43,.55,mz+.44],black:[mx+.78,.55,mz+.44]};
+  const meterSockets={red:[mx+.62,.49,mz+.44],black:[mx+.24,.49,mz+.44]};
   for(const [lead,color] of [['red','#fb8b7b'],['black','#263f52']]){
     const contact=state.probe[lead]?holePoint(state.probe[lead]):[mx+(lead==='red'?-1.28:1.05),.10,mz+1];
     if(drag?.id===lead){contact[0]=drag.at[0];contact[2]=drag.at[1];contact[1]=.5;}
@@ -161,7 +162,7 @@ export function breadboardScene(state,result,hot,pending,drag){
   }
   for(const [pin,row,color] of [[.62,'P','#ed756e'],[.24,'N','#375269']]){
     const socket=holePoint(row+'50');
-    wire(o,[sx+pin,.51,sz+.32],socket,color,.36);
+    wire(o,[sx+pin,1.04,sz+.32],socket,color,.36);
   }
   for(const part of state.parts){
     const a=holePoint(part.a),b=drag?.id==='part-'+part.id?[drag.at[0],.46,drag.at[1]]:holePoint(part.b);

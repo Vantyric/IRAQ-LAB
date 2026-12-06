@@ -1,4 +1,4 @@
-import {renderGPU} from './gpu.mjs';
+import {renderThree} from './three-renderer.mjs';
 const sub=(a,b)=>a.map((v,i)=>v-b[i]);
 const add=(a,b)=>a.map((v,i)=>v+b[i]);
 const scale=(a,s)=>a.map(v=>v*s);
@@ -29,7 +29,7 @@ export function camera(width,height,{yaw=.38,pitch=.57,zoom=1,target=[0,.55,0],w
   };
 }
 export function world(){
-  const faces=[],features=[],labels=[];
+  const faces=[],features=[],labels=[],assets=[],wires=[];
   const face=(vertices,color,alpha=1)=>faces.push({vertices,color,alpha});
   function box(x,y,z,w,h,d,color,alpha=1){
     const a=x-w/2,b=x+w/2,c=y-h/2,e=y+h/2,f=z-d/2,g=z+d/2;
@@ -56,9 +56,10 @@ export function world(){
   }
   const label=(at,text,{color='#e2eef3',size=11}={})=>labels.push({at,text,color,size});
   const feature=(id,at,radius,data={})=>features.push({id,at,radius,...data});
-  return {faces,features,labels,box,rings,beam,face,label,feature};
+  return {wires,assets,faces,features,labels,box,rings,beam,face,label,feature};
 }
 export function room(out,track){
+  if(track==='science')out.assets.push({id:'wet-room',location:'environments',at:[-7.15,0,-3.8]});
   // Architectural shell extends beyond the orbiting workbench.
   out.box(0,-2.4,-2,55,.22,38,'#a4b1ac');
   out.box(0,3.2,-8,42,11,.25,'#d0dcd6');
@@ -145,7 +146,7 @@ export function drawSpace(canvas,out,options,selected=null,hot=null,focus=[]){
   if(!ctx)return [];
   const {width:w,height:h}=canvas;
   const view=camera(w,h,options);
-  if(!renderGPU(canvas,ctx,out.faces,view,options.lamp)){
+  if(!renderThree(canvas,ctx,out,view,options.lamp)){
   const surface=surfaceFor(canvas,ctx);
   const translucent=[];
   const paint=({points,fill,alpha})=>{
@@ -182,9 +183,12 @@ export function drawSpace(canvas,out,options,selected=null,hot=null,focus=[]){
   return hits;
 }
 export function wire(out,a,b,color,raised=.7){
+  out.wires.push({a,b,color,raised});
   const points=Array.from({length:11},(_,i)=>{
     const t=i/10;
     return a.map((v,j)=>v*(1-t)+b[j]*t+(j===1?raised*Math.sin(t*Math.PI):0));
   });
+  const start=out.faces.length;
   for(let i=1;i<points.length;i++)out.beam(points[i-1],points[i],.035,color);
+  for(const face of out.faces.slice(start))face.wire=true;
 }
