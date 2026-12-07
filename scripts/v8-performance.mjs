@@ -7,8 +7,8 @@ import {mkdir} from 'node:fs/promises';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.IRAQ_LAB_PLAYWRIGHT||'playwright');
 const browser=await chromium.launch({executablePath:process.env.IRAQ_LAB_BROWSER_PATH});
-const versions=[['V7',process.env.IRAQ_LAB_BASELINE||'http://127.0.0.1:4178'],
-  ['V8',process.env.IRAQ_LAB_ORIGIN||'http://127.0.0.1:4180']];
+const versions=[[process.env.IRAQ_LAB_BASELINE_LABEL||'V7',process.env.IRAQ_LAB_BASELINE||'http://127.0.0.1:4178'],
+  [process.env.IRAQ_LAB_BUILD_LABEL||'V8',process.env.IRAQ_LAB_ORIGIN||'http://127.0.0.1:4180']];
 const evidence=process.env.IRAQ_LAB_EVIDENCE;
 if(evidence)await mkdir(evidence,{recursive:true});
 function init(){
@@ -109,7 +109,10 @@ try{
   const session=await browser.newBrowserCDPSession();
   const {gpu}=await session.send('SystemInfo.getInfo');
   console.log('Renderer',gpu.auxAttributes.glRenderer);
-  for(const [version,origin] of versions){
+  const repetitions=Math.max(1,Math.min(5,Number(process.env.IRAQ_LAB_BENCH_ROUNDS)||1));
+  for(let round=0;round<repetitions;round++){
+   const order=round%2?[...versions].reverse():versions;
+   for(const [version,origin] of order){
     for(const lab of ['circuit','science']){
       const page=await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:'block'});
       await page.addInitScript(init);
@@ -118,11 +121,12 @@ try{
       await canvas.waitFor();
       await page.waitForFunction(n=>JSON.parse(document.querySelector('.im-canvas')?.dataset.renderInfo||'{}').loaded>=n,lab==='circuit'?4:5);
       await page.waitForTimeout(450);
-      if(evidence)await page.screenshot({path:evidence+'/'+version+'-'+lab+'-comparison.png'});
+      if(evidence&&!round)await page.screenshot({path:evidence+'/'+version+'-'+lab+'-comparison.png'});
       console.log(version,lab,'orbit',JSON.stringify(await orbit(page,canvas)));
       await page.getByRole('button',{name:'أعد المنظر',exact:true}).click();await page.waitForTimeout(150);
       console.log(version,lab,'operation',JSON.stringify(await operation(page,canvas,lab)));
       await page.close();
     }
+   }
   }
 }finally{await browser.close();}

@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {readFile,mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.IRAQ_LAB_PLAYWRIGHT||'playwright');
+const browser=await chromium.launch({executablePath:process.env.IRAQ_LAB_BROWSER_PATH});
+const origin=process.env.IRAQ_LAB_ORIGIN||'http://127.0.0.1:4181';
+const output=process.env.IRAQ_LAB_EVIDENCE;
+const axe=await readFile(process.env.IRAQ_LAB_AXE||require.resolve('axe-core/axe.min.js'),'utf8');
+if(output)await mkdir(output,{recursive:true});
+try{
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block',bypassCSP:true});
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const errors=[],results={};
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(origin+'/');
+  results.build=await page.evaluate(()=>fetch('./build.json').then(r=>r.json()));
+  await page.goto(origin+'/#immersive/analysis');
+  assert.equal(await page.locator('html').getAttribute('dir'),'rtl');
+  assert.deepEqual(await page.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]),[390,390]);
+  await page.getByRole('link',{name:'خروج',exact:true}).tap();
+  await button('English').tap();
+  await page.goto(origin+'/#immersive/analysis');
+  await page.getByTestId('analysis-scene').waitFor();
+  assert.equal(await page.locator('html').getAttribute('dir'),'ltr');
+  assert.deepEqual(await page.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]),[390,390]);
+  await button('Tools and instructions').tap();
+  await button('Operate stopcock').press('Enter');
+  await page.getByText('Place the receiver below the burette first.',{exact:true}).last().waitFor();
+  await button('Place receiver').press('Enter');
+  await page.getByLabel('Valve delivery',{exact:true}).selectOption('50');
+  await button('Operate stopcock').press('Enter');
+  await button('Mix sample').press('Enter');
+  await button('Record pH').press('Enter');
+  await button('Fit filter paper').tap();await button('Pour suspension').tap();
+  if(output)await page.screenshot({path:join(output,'V9-mobile-en.png')});
+  await page.addScriptTag({content:axe});
+  results.volumetricAxe=await page.evaluate(async()=> (await globalThis.axe.run()).violations.map(v=>({
+    id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)})));
+  await button('Prepare report').tap();
+  await page.waitForURL(/#report\//);
+  const report=await page.evaluate(()=>JSON.parse(localStorage.getItem('iraq-lab:v1')).reports[0]);
+  assert.ok(Math.abs(report.result+Math.log10(2/30))<.000001);
+  assert.equal(report.samples.find(s=>s.name==='Retained solid').value,100);
+  results.measuredPH=report.result;
+  results.direction=['rtl','ltr'];results.viewport=390;results.pageErrors=errors;
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify(results,null,2));
+}finally{await browser.close();}

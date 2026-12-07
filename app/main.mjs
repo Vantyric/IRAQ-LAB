@@ -192,6 +192,7 @@ async function route(moveFocus=true) {
     } else if(page==='library')view=library();
     else if(page==='immersive'){
       if(id==='gallery')view=(await import('./immersive/gallery.mjs')).gallery();
+      else if(id==='analysis')view=(await import('./immersive/analytical-view.mjs')).analyticalView(ctx);
       else if(id==='optics'||id==='spin')view=(await import('./immersive/station-view.mjs')).stationView(ctx,id);
       else if(id==='science')view=(await import('./immersive/science-view.mjs')).scienceView(ctx);
       else if(id==='circuit')view=(await import('./immersive/circuit-view.mjs')).circuitView(ctx);

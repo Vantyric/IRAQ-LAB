@@ -1,13 +1,15 @@
 import {el,button,link,formField,download} from '../ui.mjs';
 import {createStage} from './stage.mjs';
-import {badge,chooser,page,persist,section,t,pair} from './shared.mjs';
+import {badge,chooser,page,persist,report,section,t,pair} from './shared.mjs';
 import {world,room} from './space.mjs';
+import {plot} from '../plot.mjs';
+import {csv} from '../storage.mjs';
 import {paintEyepiece} from './eyepiece.mjs';
 import {opticsStart,optics,objectives,specimens,changeOptics,spinStart,changeSpin,rotorBalance,rotorTubes,
-  rpmChoices,spinTimes,separation} from './bench-instruments.mjs';
+  rpmChoices,spinTimes,separation,rulerLength} from './bench-instruments.mjs';
 
 export function stationLinks(active){
-  const choices=[['science',t('الطاولة الرطبة','Wet bench')],['optics',t('المجهر','Microscope')],['spin',t('الطرد المركزي','Centrifuge')]];
+  const choices=[['science',t('الطاولة الرطبة','Wet bench')],['analysis',t('المعايرة والترشيح','Titration and filtration')],['optics',t('المجهر','Microscope')],['spin',t('الطرد المركزي','Centrifuge')]];
   return el('nav',{class:'im-tray-row','aria-label':t('محطات الكيمياء','Chemistry stations')},
     choices.map(([id,title])=>el('a',{href:'#immersive/'+id,class:'button im-btn','aria-current':id===active?'page':null},title)));
 }
@@ -90,11 +92,48 @@ export function stationView(ctx,track){
   const gauge=el('div',{class:'im-gauges'});
   const status=el('p',{role:'status'});
   const eyepiece=el('canvas',{class:'im-optical-field',width:420,height:420});
+  let marks=[], cursor=null;
+  const ruleStatus=el('span',{role:'status',dir:'ltr'});
+  const draw=()=>paintEyepiece(eyepiece,state,marks,cursor);
+  function mark(point){
+    if(!state.sample||Math.hypot(...point)>.5)return;
+    marks=marks.length===1?[marks[0],point]:[point];cursor=null;draw();
+    ruleStatus.textContent=marks.length===2?rulerLength(state.lens,marks).toFixed(1)+' µm':t('اختر الطرف الثاني','Choose the second point');
+  }
+  eyepiece.tabIndex=0;eyepiece.setAttribute('aria-label',t('مسطرة العدسة. استخدم الأسهم ثم Enter لتثبيت كل نقطة.','Eyepiece ruler. Use arrow keys and Enter to mark each point.'));
+  eyepiece.addEventListener('click',e=>{
+    const rect=eyepiece.getBoundingClientRect();
+    mark([((e.clientX-rect.left)/rect.width-.5)*420/404,((e.clientY-rect.top)/rect.height-.5)*420/404]);
+  });
+  eyepiece.addEventListener('keydown',e=>{
+    const steps={ArrowLeft:[-.01,0],ArrowRight:[.01,0],ArrowUp:[0,-.01],ArrowDown:[0,.01]};
+    if(e.key==='Enter'){e.preventDefault();mark(cursor??[0,0]);return;}
+    if(!Object.hasOwn(steps,e.key))return;
+    e.preventDefault();const p=(cursor??marks.at(-1)??[0,0]).map((v,i)=>v+steps[e.key][i]);
+    if(Math.hypot(...p)<=.5){cursor=p;draw();}
+  });
   const overlay=el('section',{class:'im-instrument-overlay',hidden:true},
     el('div',{class:'im-tray-row'},el('strong',{},t('مجال اصطناعي','Synthetic field')),
       button(t('أغلق العدسة','Close eyepiece'),()=>toggleField(false),'im-btn')),
-    eyepiece,el('div',{class:'im-tray-row'},button(t('التقط الصورة','Capture image'),capture,'im-btn')));
+    eyepiece,ruleStatus,el('div',{class:'im-tray-row'},button(t('التقط الصورة','Capture image'),capture,'im-btn')));
   const readings=el('div',{class:'im-station-records'});
+  const stationReport=button(t('جهّز التقرير','Prepare report'),()=>{
+    if(microscope){
+      const observation=state.observations.at(-1);if(!observation)return;
+      const measured=observation.ruler?rulerLength(observation.lens,observation.ruler):null;
+      report(ctx,{title:t('مشاهدة المجهر','Microscope observation'),model:'microscope',value:measured??observation.lens*10,
+        unit:measured===null?'×':'µm',source:'https://www.microscopyu.com/microscopy-basics/field-of-view',
+        theory:'FOV = 18 mm / objective magnification',method:pair(specimens[observation.sample]),notes:observation.note,
+        inputs:{objective:observation.lens,'stage-x':observation.x,'stage-y':observation.y}});
+    }else{
+      const row=state.results.at(-1);if(!row)return;
+      report(ctx,{title:t('قياس الفصل بالطرد المركزي','Centrifugal separation'),model:'centrifuge',value:row.fraction*100,
+        unit:'%',source:'https://fenix.tecnico.ulisboa.pt/downloadFile/1126518382296578/Centrifugation.pdf',
+        theory:'dr/dt = 2 a² Δρ ω² r / (9 η)',method:tubeNames[row.sample](),
+        inputs:{rpm:row.rpm,'time-s':row.seconds},samples:state.results.map(r=>({name:tubeNames[r.sample](),value:r.fraction*100,unit:'%',meta:r.rpm+' RPM · '+r.seconds.toFixed(1)+' s'}))});
+    }
+  },'im-btn');
+
   const activeIds=microscope?sampleIds:rotorTubes;
   const name=microscope?t('محطة المجهر','Microscopy station'):t('محطة الطرد المركزي','Centrifuge station');
   const stage=createStage({id:track,title:name,initialView:{zoom:2.1,target:[-.20,1.1,0]},
@@ -140,7 +179,10 @@ export function stationView(ctx,track){
     selection=null;stage.select(null);
   }
   function dispatch(action){
-    if(microscope)state=changeOptics(state,action);
+    if(microscope){
+      if(['slide','objective','move'].includes(action.kind)){marks=[];cursor=null;ruleStatus.textContent='';}
+      state=changeOptics(state,action);
+    }
     else{
       const result=changeSpin(state,action);state=result.state;
       if(action.kind!=='tick')reportedError=errors[result.error]?.()??'';
@@ -159,11 +201,11 @@ export function stationView(ctx,track){
   }
   function toggleField(open){
     showField=open;overlay.hidden=!open;
-    if(open)paintEyepiece(eyepiece,state);
+    if(open){draw();eyepiece.focus({preventScroll:true});}
   }
   function capture(){
     if(!microscope||!state.sample)return;
-    dispatch({kind:'capture'});paintEyepiece(eyepiece,state);
+    dispatch({kind:'capture',ruler:marks.length===2?marks:undefined});draw();
     eyepiece.toBlob(blob=>{if(blob)download('iraq-lab-eyepiece.png',blob,'image/png');});
   }
   function microscopeControls(){
@@ -182,7 +224,8 @@ export function stationView(ctx,track){
       for(const [key,input] of sliders)input.value=state[key];
     };
     return [slide.node,lens.node,...sliders.map(r=>r[2]),button(t('افتح العدسة','Open eyepiece'),()=>toggleField(true),'im-btn'),
-      formField(t('ملاحظات','Notes'),notes),button(t('التقط الصورة','Capture image'),capture,'im-btn')];
+      button(t('تركيز دقيق −','Fine focus −'),()=>dispatch({kind:'focus',value:state.focus-.25}),'im-btn'),
+      button(t('تركيز دقيق +','Fine focus +'),()=>dispatch({kind:'focus',value:state.focus+.25}),'im-btn'),formField(t('ملاحظات','Notes'),notes),button(t('التقط الصورة','Capture image'),capture,'im-btn')];
   }
   function spinControls(){
     const speed=chooser(t('سرعة الدوران','Rotor speed'),rpmChoices.map(n=>[String(n),n+' RPM']),String(state.rpm),
@@ -207,8 +250,8 @@ export function stationView(ctx,track){
         badge(t('قطر المجال','Field diameter'),model.field.toFixed(0),'µm'),
         badge(t('حد الحيود','Diffraction limit'),model.resolution.toFixed(2),'µm'),
         badge(t('تركيز','Focus'),state.focus,'µm'));
-      if(showField)paintEyepiece(eyepiece,state);
-      readings.replaceChildren(...state.observations.map(r=>el('p',{},pair(specimens[r.sample])+' · '+r.lens*10+'× · '+r.note)));
+      if(showField)draw();
+      readings.replaceChildren(...state.observations.map(r=>el('p',{},pair(specimens[r.sample])+' · '+r.lens*10+'× · '+(r.ruler?rulerLength(r.lens,r.ruler).toFixed(1)+' µm · ':'')+r.note)));
     }else{
       const values=state.slots.map(s=>separation(s,state.rpm,state.elapsed)).filter(n=>n!==null);
       gauge.replaceChildren(badge(t('السرعة','Speed'),state.running?state.rpm:0,'RPM'),
@@ -217,15 +260,20 @@ export function stationView(ctx,track){
         badge(t('فصل أول عينة','First sample separated'),values.length?(values[0]*100).toFixed(1):'—','%'));
       status.textContent=reportedError;
       if(reportedError)stage.message(reportedError);
-      readings.replaceChildren(...state.results.map(row=>el('p',{},tubeNames[row.sample]()+' · '+row.rpm+' RPM · '+
-        row.seconds.toFixed(1)+' s · '+(row.fraction*100).toFixed(2)+'%')));
+      if(!state.running)readings.replaceChildren(...state.results.map(row=>el('p',{},tubeNames[row.sample]()+' · '+row.rpm+' RPM · '+
+        row.seconds.toFixed(1)+' s · '+(row.fraction*100).toFixed(2)+'%')),
+        ...state.results.slice(-2).map(row=>plot(Array.from({length:21},(_,i)=>{const x=row.seconds*i/20;return {x,y:100*separation(row.sample,row.rpm,x)};}),
+          {xLabel:'s',yLabel:'%',caption:tubeNames[row.sample]()+' · '+row.rpm+' RPM'})),
+        ...(state.results.length?[button('CSV',()=>download('iraq-lab-separation.csv',csv([['slot','sample','rpm','time_s','separated_fraction'],
+          ...state.results.map(r=>[r.slot+1,r.sample,r.rpm,r.seconds,r.fraction])]),'text/csv'),'im-btn')]:[]));
     }
+    stationReport.disabled=microscope?!state.observations.length:state.running||!state.results.length;
     stage.render();
   }
   refresh();
   const instructions=microscope?t('اسحب شريحة إلى المنصة. اضغط العدسة لفتح المجال الاصطناعي.','Drag a slide onto the stage. Click the eyepiece to open the synthetic field.'):
     t('افتح الغطاء. ضع عينة وأنبوب موازنة في موضعين متقابلين. أغلق الغطاء وشغّل الجهاز.','Open the lid. Load a sample and counterweight in opposing slots. Close the lid and start.');
   return page(name,'',el('div',{class:'im-column'},stage.section,gauge,section(name,el('p',{},instructions),status,...keyboard)),
-    section(t('المشاهدات','Observations'),readings),null,el('div',{class:'im-tray-row'},stationLinks(track),
+    section(t('المشاهدات','Observations'),readings,stationReport),null,el('div',{class:'im-tray-row'},stationLinks(track),
       button(t('احفظ المحطة','Save station'),()=>persist(ctx,track,state),'im-btn')));
 }

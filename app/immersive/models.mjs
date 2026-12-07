@@ -1,4 +1,5 @@
 import {benchUnit,beaker} from '../assets/instruments.mjs';
+import {semiconductorAssets} from '../assets/library.mjs';
 import {world,room,wire} from './space.mjs';
 import {holes,letters,group,defaultSignal} from './breadboard.mjs';
 import {scaleValue} from './chemistry.mjs';
@@ -208,20 +209,20 @@ export function breadboardScene(state,result,hot,pending,drag,selected,view={tim
   for(const {rows,at} of outputs)for(let i=0;i<rows.length;i++)
     wire(o,at[i],holePoint(rows[i]+'50'),i?'#375269':'#ed756e',.36);
   o.box(-.80,.049,2.91,14.02,.096,1.30,'#21373e');
-  for(const [i,type] of ['W','R','C','LED','S','L','D','Z','RV'].entries()){
-    const x=-6.95+i*1.53,z=2.87;
+  for(const [i,type] of ['W','R','C','LED','S','L','D','Z','RV','SD','PD','NM','NB'].entries()){
+    const x=i<9?-6.95+i*1.53:7.12,z=i<9?2.87:2.87-(i-9)*1.23;
     o.box(x,.112,z,1.39,.032,1.05,'#49656b');
     const at=drag?.id==='stock-'+type?drag.at:[x,z];
     drawPart({id:'stock-'+type,type,value:type==='R'?330:type==='RV'?1000:1},
-      [at[0]-.31,.14,at[1]],[at[0]+.31,.14,at[1]],true);
-    o.label([x,.137,z+.43],{W:'JUMPER',R:'330 Ω',C:'100 µF',LED:'LED',S:'SWITCH',L:'50 mH',D:'DIODE',Z:'ZENER',RV:'R VAR'}[type],
+      [at[0]-.31,.14,at[1]],[at[0]+.31,.14,at[1]],true,i>=11?[at[0],.14,at[1]+.30]:null);
+    o.label([x,.137,z+.43],{W:'JUMPER',R:'330 Ω',C:'100 µF',LED:'LED',S:'SWITCH',L:'50 mH',D:'DIODE',Z:'ZENER',SD:'SCHOTTKY',PD:'PHOTO',NM:'NMOS',NB:'NPN',RV:'R VAR'}[type],
       {color:'#e1fdff',size:10});
   }
   for(const part of state.parts){
     const a=holePoint(part.a),b=drag?.id==='end-'+part.id?[drag.at[0],.46,drag.at[1]]:holePoint(part.b);
-    drawPart(part,a,b,false);
+    drawPart(part,a,b,false,part.c?holePoint(part.c):null);
   }
-  function drawPart(part,a,b,stock){
+  function drawPart(part,a,b,stock,c){
     const id=stock?part.id:'part-'+part.id;
     const chosen=selected===part.id;
     const m=a.map((v,i)=>(v+b[i])/2);
@@ -234,12 +235,33 @@ export function breadboardScene(state,result,hot,pending,drag,selected,view={tim
       return;
     }
     const [x,y,z]=m;
+    const asset=semiconductorAssets[part.type];
+    if(c){
+      const at=[(a[0]+b[0]+c[0])/3,y+.16,(a[2]+b[2]+c[2])/3];
+      o.assets.push({id:asset,instance:id,at});
+      for(const [i,pin] of [a,c,b].entries()){
+        o.beam(pin,[at[0]-.17+i*.17,at[1],at[2]+.08],.023,['#7baee0','#e8b970','#b4c7c8'][i]);
+      }
+      o.feature(id,[at[0],at[1]+.14,at[2]],.22,{kind:'part',minRadius:8});
+      if(!stock&&chosen){
+        const keys=part.type==='NM'?['D','S','G']:['C','E','B'];
+        for(const [i,pin] of [a,b,c].entries())o.label([pin[0],pin[1]+.16,pin[2]],keys[i],{size:11});
+      }
+      return;
+    }
+    if(asset){
+      const angle=Math.atan2(b[2]-a[2],b[0]-a[0]);
+      const at=[x,y+.14,z],end=d=>[x+d*Math.cos(angle),y+.14,z+d*Math.sin(angle)];
+      o.assets.push({id:asset,instance:id,at,yaw:-angle});
+      o.beam(a,end(-.24),.022,'#b0bec4');o.beam(end(.24),b,.022,'#b0bec4');
+      o.feature(id,at,.17,{kind:'part',minRadius:7});return;
+    }
     if(part.type==='RV'){
       o.beam(a,[x-.14,y+.21,z],.028,'#c1c7c9');o.beam(b,[x+.14,y+.21,z],.028,'#c1c7c9');
       o.rings(x,y+.16,z,.21,.21,.19,'#566266',{sides:23});
       o.rings(x,y+.35,z,.13,.13,.105,'#2e4450',{sides:18});
       o.box(x,y+.467,z+(part.value/10000-.5)*.14,.033,.016,.14,'#e2ddc8');
-    }else if(part.type==='D'||part.type==='Z'){
+    }else if(['D','Z'].includes(part.type)){
       const pin=t=>a.map((value,i)=>value+(b[i]-value)*t+(i===1?.14:0));
       o.beam(a,pin(.32),.034,'#b0bec4');o.beam(pin(.68),b,.034,'#b0bec4');
       o.beam(pin(.26),pin(.74),.105,part.type==='Z'?'#b76b4c':'#35424c');

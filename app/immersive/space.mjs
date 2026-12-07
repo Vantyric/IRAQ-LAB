@@ -157,7 +157,7 @@ export function drawSpace(canvas,out,options,selected=null,hot=null,focus=[]){
   if(!ctx)return [];
   const {width:w,height:h}=canvas;
   const view=camera(w,h,options);
-  if(!renderThree(canvas,ctx,out,view,options.lamp)){
+  if(!renderThree(canvas,ctx,out,view,options.lamp,options.moving)){
   const surface=surfaceFor(canvas,ctx);
   const translucent=[];
   const paint=({points,fill,alpha})=>{

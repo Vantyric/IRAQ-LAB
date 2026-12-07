@@ -1,9 +1,10 @@
+import {projectControls} from './board-project-view.mjs';
 import {scopeRows} from './signals.mjs';
 import {csv} from '../storage.mjs';
 import {el,button,locale,formField,download} from '../ui.mjs';
 import {format} from '../engine.mjs';
 import {plot} from '../plot.mjs';
-import {holes,group,components,defaultSignal,frequencies,waveforms,valuesFor,challenges,wiringPlan,circuitErrors,boardSchematic,circuitStart,inspectCircuit,applyCircuit,circuitStep} from './breadboard.mjs';
+import {holes,group,components,terminalNames,defaultSignal,frequencies,waveforms,valuesFor,challenges,wiringPlan,circuitErrors,boardSchematic,circuitStart,inspectCircuit,applyCircuit,circuitStep} from './breadboard.mjs';
 import {breadboardScene} from './models.mjs';
 import {createStage} from './stage.mjs';
 import {t,pair,page,chooser,section,badge,results,persist,report,replaceControls,replaceContent} from './shared.mjs';
@@ -11,10 +12,13 @@ import {t,pair,page,chooser,section,badge,results,persist,report,replaceControls
 const source='https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard/all';
 const bundleName=type=>pair(components[type]);
 const leads=['red','black','red-b','black-b'];
-const tools={RV:'↗',D:'▷',Z:'↯','red-b':'●','black-b':'●',W:'↝',R:'〰',C:'Ⅱ',LED:'◉',S:'⏽',L:'∿',red:'●',black:'●'};
+const tools={NM:'⌁',NB:'↗',SD:'▷',PD:'◈',RV:'↗',D:'▷',Z:'↯','red-b':'●','black-b':'●',W:'↝',R:'〰',C:'Ⅱ',LED:'◉',S:'⏽',L:'∿',red:'●',black:'●'};
+const preferred={R:330,C:100e-6,L:.05,RV:1000,D:.7,Z:3.3,SD:.3,PD:.5,NM:2,NB:100};
+const partValue=(type,value)=>type==='C'?Math.round(value*1e6)+' µF':type==='L'?value*1000+' mH':
+  ['D','SD','Z','NM'].includes(type)?value+' V':type==='PD'?value+' mA (Iph)':type==='NB'?'β '+value:value+' Ω';
 export function circuitView(ctx){
   let state=structuredClone(ctx.data.immersive?.circuit??circuitStart());
-  let reading=inspectCircuit(state),history=[],future=[],first=null,active='W',value=1,error=null,move=null,selected=null;
+  let measuredState=state,reading=inspectCircuit(state),history=[],future=[],first=null,second=null,active='W',value=1,error=null,move=null,selected=null;
   const scopeView={time:.5,gain:5,trigger:'auto',offset:0,frozen:null};
   const palette=el('div',{class:'im-tool-grid'});
   const guidance=el('div',{class:'im-guide','aria-live':'polite'});
@@ -74,10 +78,10 @@ export function circuitView(ctx){
   }
   const task=chooser(t('المهمة','Exercise'),Object.entries(challenges).map(([id,c])=>[id,pair(c.title)]),state.task,id=>load(circuitStart(id)));
   const undo=button(t('تراجع','Undo'),()=>{
-    if(history.length){future.push(state);state=history.pop();error=null;first=null;refresh();}
+    if(history.length){future.push(state);state=history.pop();error=null;first=null;second=null;refresh();}
   },'im-btn');
   const redo=button(t('إعادة','Redo'),()=>{
-    if(future.length){history.push(state);state=future.pop();error=null;first=null;move=null;refresh();}
+    if(future.length){history.push(state);state=future.pop();error=null;first=null;second=null;move=null;refresh();}
   },'im-btn');
   const free=button('',()=>dispatch({kind:'mode',guided:!state.guided}),'im-btn');
   const power=button('',()=>dispatch({kind:'power'}),'im-btn');
@@ -87,7 +91,7 @@ export function circuitView(ctx){
     canDrag:id=>leads.includes(id)||/^(part|stock|end)-/.test(id??''),
     targetFor:(tool,id)=>!tool?.startsWith('part-w')&&holes.includes(id),reduced:ctx.data.reduced,
     describe(id){
-      if(id?.startsWith('stock-'))return pair(components[id.slice(6)])+' · '+t('اسحبها أو اضغط ثقبين','Drag or select two holes');
+      if(id?.startsWith('stock-'))return pair(components[id.slice(6)])+' · '+t('اسحبها أو اختَر الأطراف','Drag or select the terminals');
       if(id?.startsWith('part-w'))return t('اسحب وسط السلك لضبط انحنائه. Delete للحذف.','Drag the wire to shape its arc. Delete removes it.');
       if(id?.startsWith('part-'))return t('اسحب القطعة لنقل طرفها أو اضغط Delete للحذف.','Drag to move the terminal or press Delete to remove.');
       if(id==='signal-power')return t('شغّل مولّد الإشارة أو أطفئه','Toggle function generator');
@@ -110,7 +114,7 @@ export function circuitView(ctx){
       if(id.startsWith('stock-')){select(id.slice(6));return;}
       if(id.startsWith('end-')){move={id:id.slice(4),end:'b'};refresh();return;}
       if(id.startsWith('part-')){
-        selected=id.slice(5);first=null;move=null;
+        selected=id.slice(5);first=null;second=null;move=null;
         if(state.parts.find(p=>p.id===selected)?.type==='S')dispatch({kind:'switch',id:selected});
         else refresh();
         return;
@@ -127,7 +131,7 @@ export function circuitView(ctx){
       }else if(id.startsWith('palette:')||id.startsWith('stock-')){
         const type=id.split(/:|-/)[1];
         if(!Object.hasOwn(components,type)||!hole)return;
-        select(type);useHole(hole);
+        if(active!==type||!first)select(type);useHole(hole);
       }else if(hole){select(id);useHole(hole);}
     }});
   function adjust(id,delta){
@@ -174,30 +178,33 @@ export function circuitView(ctx){
     history=[...history,state].slice(-36);future=[];state=next.state;error=next.error??null;refresh();
   }
   function load(next){
-    history=[...history,state].slice(-36);future=[];state=next;first=null;move=null;active='W';value=1;error=null;refresh();
+    history=[...history,state].slice(-36);future=[];state=next;first=null;second=null;move=null;active='W';value=1;error=null;refresh();
   }
   function select(id){
-    active=id;move=null;value=id==='R'?330:id==='C'?100e-6:id==='L'?.05:id==='RV'?1000:id==='D'?.7:id==='Z'?3.3:1;first=null;error=null;refresh();
+    active=id;move=null;value=preferred[id]??1;first=null;second=null;error=null;refresh();
   }
   function useHole(hole){
     if(!holes.includes(hole))return;
     if(move){dispatch({kind:'move',...move,hole});return;}
     if(leads.includes(active)){dispatch({kind:active.endsWith('-b')?'probe-b':'probe',lead:active.split('-')[0],hole});return;}
     if(!first){first=hole;pin.control.value=hole;refresh();return;}
-    const a=first;first=null;
-    dispatch({kind:'place',type:active,a,b:hole,value});
+    const names=terminalNames(active);
+    if(names&&!second){if(hole!==first){second=hole;refresh();}return;}
+    const a=first,b=second??hole;first=null;second=null;
+    dispatch({kind:'place',type:active,a,b,...(names?{c:hole}:{}),value});
   }
   function updateNetlist(){
     const diagram=boardSchematic(state);
-    const entries=diagram.components.map(({id,a,b,type,value})=>el('li',{dir:'ltr'},
-      el('bdi',{},a+' ── '+id.toUpperCase()+' ['+type+'] '+value+' ── '+b)));
-    const groups=new Set(diagram.components.flatMap(part=>[part.a,part.b]));
+    const entries=diagram.components.map(({id,a,b,c,type,value})=>el('li',{dir:'ltr'},
+      el('bdi',{},a+' ── '+id.toUpperCase()+' ['+type+'] '+value+' ── '+b+(c?' · '+terminalNames(type)[2]+' → '+c:''))));
+    const groups=new Set(diagram.components.flatMap(part=>part.c?[part.a,part.b,part.c]:[part.a,part.b]));
     netlist.replaceChildren(el('p',{dir:'ltr'},'DC  '+diagram.dc.join(' ↔ ')+'   ·   AC  '+diagram.ac.join(' ↔ ')),
       el('ul',{},entries),el('ul',{},[...groups].map(node=>el('li',{dir:'ltr'},node+' = '+diagram.groups.get(node).join(' · ')))));
   }
   function refresh(){
     if(selected&&!state.parts.some(p=>p.id===selected))selected=null;
-    reading=inspectCircuit(state);updateWaveExport();
+    if(state!==measuredState){reading=inspectCircuit(state);measuredState=state;}
+    updateWaveExport();
     task.control.value=state.task;voltage.control.value=String(state.voltage);meter.control.value=state.meter;
     signalPower.textContent=state.signal?.enabled?t('أطفئ مولد الإشارة','Disable generator'):t('شغّل مولد الإشارة','Enable generator');
     signalPower.setAttribute('aria-pressed',String(!!state.signal?.enabled));
@@ -234,20 +241,22 @@ export function circuitView(ctx){
     if(schematic.open)updateNetlist();
     const values=valuesFor(active);
     replaceContent(props,values.length>1?chooser(t('قيمة العنصر','Component value'),values.map(x=>[String(x),
-      active==='C'?Math.round(x*1e6)+' µF':active==='L'?x*1000+' mH':active==='Z'?x+' V':x+' Ω']),String(value),x=>{value=Number(x);}).node:null,
-      first?button(t('ألغِ الطرف الأول','Cancel first terminal'),()=>{first=null;refresh();},'im-btn'):null);
-    tip.textContent=move?t('اختَر ثقباً جديداً لهذا الطرف.','Choose a new hole for this terminal.'):first?t('الطرف الأول '+first+' ضمن '+group(first)+'. اختَر الطرف الثاني.',
+      partValue(active,x)]),String(value),x=>{value=Number(x);}).node:null,
+      first?button(t('ألغِ تحديد الأطراف','Cancel terminal selection'),()=>{first=null;second=null;refresh();},'im-btn'):null);
+    const nextLead=terminalNames(active)?.[second?2:first?1:0];
+    tip.textContent=nextLead?t('ثبّت الطرف '+nextLead,'Place terminal '+nextLead):move?t('اختَر ثقباً جديداً لهذا الطرف.','Choose a new hole for this terminal.'):first?t('الطرف الأول '+first+' ضمن '+group(first)+'. اختَر الطرف الثاني.',
       'First terminal '+first+' on '+group(first)+'. Place the second terminal.'):
       leads.includes(active)?t('اختَر ثقباً لوضع المجس.','Choose a hole for the probe.'):
         t('اختَر ثقب الطرف الأول ثم الثاني، أو اسحب القطعة من الشريط إلى الثقب الأول.','Pick two holes or drag the component from the tray to its first hole.');
-    inventory.replaceChildren(...state.parts.map(part=>el('div',{class:'im-part'},el('bdi',{},part.id.toUpperCase()+' · '+part.a+' ↔ '+part.b),
+    inventory.replaceChildren(...state.parts.map(part=>el('div',{class:'im-part'},el('bdi',{},part.id.toUpperCase()+' · '+part.a+' ↔ '+part.b+(part.c?' · '+part.c:'')),
       el('div',{class:'im-tray-row'},
         part.type==='S'?button(part.closed?t('افتح المفتاح','Open switch'):t('أغلق المفتاح','Close switch'),
           ()=>dispatch({kind:'switch',id:part.id}),'im-btn'):null,
-        part.type==='RV'?chooser(t('قيمة المقاومة','Resistance'),valuesFor('RV').map(x=>[String(x),x+' Ω']),String(part.value),
+        ['RV','SD','PD','Z','NM','NB'].includes(part.type)?chooser(t('قيمة العنصر','Component value'),valuesFor(part.type).map(x=>[String(x),partValue(part.type,x)]),String(part.value),
           x=>dispatch({kind:'adjust-part',id:part.id,value:Number(x)})).node:null,
-        ['LED','D','Z'].includes(part.type)?button(t('اقلب الطرفين','Reverse leads'),()=>dispatch({kind:'flip',id:part.id}),'im-btn'):null,
-        button(t('حرّك الطرف','Move terminal'),()=>{move={id:part.id,end:'b'};first=null;refresh();pin.control.focus();},'im-btn',
+        ['LED','D','Z','SD','PD'].includes(part.type)?button(t('اقلب الطرفين','Reverse leads'),()=>dispatch({kind:'flip',id:part.id}),'im-btn'):null,
+        part.c?button(t('حرّك طرف التحكم','Move control lead'),()=>{move={id:part.id,end:'c'};first=null;second=null;refresh();pin.control.focus();},'im-btn'):null,
+        button(t('حرّك الطرف','Move terminal'),()=>{move={id:part.id,end:'b'};first=null;second=null;refresh();pin.control.focus();},'im-btn',
           {'aria-label':t('حرّك طرف ','Move terminal ')+part.id}),
         button(t('أزل','Remove'),()=>dispatch({kind:'remove',id:part.id}),'im-btn',{'aria-label':t('أزل ','Remove ')+part.id})))));
     const trips=['short','overcurrent'].includes(reading.fault);
@@ -273,7 +282,7 @@ export function circuitView(ctx){
       t('المصدر متصل بالسكّتين العلويتين. اختَر قطعة وابدأ التوصيل.','The power supply feeds the upper rails. Choose a component to start wiring.');
     stage.select(first??(selected?'part-'+selected:null));
     if(fault)stage.message(pair(circuitErrors[fault]));
-    else if(first)stage.message(t('اختَر الطرف الثاني. الطرف الأول ','Choose the other terminal. First terminal ')+first);
+    else if(first)stage.message(t('ثبّت الطرف ','Place terminal ')+(terminalNames(active)?.[second?2:1]??t('الثاني','2')));
     log.update(state);
   }
   refresh();
@@ -289,6 +298,6 @@ export function circuitView(ctx){
           'Use red for measurement and black for reference. Switch the supply off before choosing Ω.'))),
       section(t('الراسم','Oscilloscope'),trigger.node,position.node,hold,exportTrace),
       section(t('مولّد الإشارة','Function generator'),el('div',{class:'im-fields'},...signalInputs.map(i=>i.node),wave.node,output.node),signalPower),
-      section(t('العناصر المثبّتة','Installed components'),schematic,inventory)),
+      section(t('العناصر المثبّتة','Installed components'),schematic,inventory),projectControls(ctx,()=>state,load)),
     log.panel,el('div',{class:'im-tray-row'},free,undo,redo,button(t('افرغ اللوحة','Clear board'),()=>load(circuitStart(state.task)),'im-btn')));
 }

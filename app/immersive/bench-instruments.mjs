@@ -5,7 +5,8 @@ export const objectives={
 export const specimens={
   grid:['شبكة معايرة افتراضية','Synthetic calibration grid'],
   fibres:['ألياف ورق اصطناعية','Synthetic paper fibres'],
-  plant:['مخطط خلايا نباتية','Schematic plant cells']
+  plant:['مخطط خلايا نباتية','Schematic plant cells'],
+  animal:['مخطط خلايا طلائية حيوانية','Schematic animal epithelium']
 };
 export const opticsStart=()=>({sample:null,lens:10,focus:24,light:.72,x:0,y:0,notes:'',observations:[]});
 export function optics(state){
@@ -14,6 +15,11 @@ export function optics(state){
   const depth=.55/(na*na);
   return {magnification:10*state.lens,field:18000/state.lens,resolution,depth,
     blur:Math.hypot(resolution/2,Math.abs(state.focus-24)/depth*resolution)};
+}
+export function rulerLength(lens,points){
+  if(!Object.hasOwn(objectives,lens)||!Array.isArray(points)||points.length!==2||
+     !points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.hypot(...p)<=.500001))throw Error('ruler');
+  return Math.hypot(points[1][0]-points[0][0],points[1][1]-points[0][1])*18000/lens;
 }
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 export function changeOptics(state,action){
@@ -34,8 +40,9 @@ export function changeOptics(state,action){
     case 'note':return typeof action.value==='string'?{...next,notes:action.value.slice(0,1000)}:state;
     case 'capture':
       if(!state.sample)return state;
+      if(action.ruler)rulerLength(state.lens,action.ruler);
       return {...next,observations:[...state.observations,{sample:state.sample,lens:state.lens,
-        focus:state.focus,light:state.light,x:state.x,y:state.y,note:state.notes}].slice(-16)};
+        focus:state.focus,light:state.light,x:state.x,y:state.y,note:state.notes,...(action.ruler?{ruler:action.ruler.map(p=>p.slice())}:{})}].slice(-16)};
     default:return state;
   }
 }
@@ -50,8 +57,9 @@ export function validateOptics(raw){
   const observations=raw.observations.map(o=>{
     const checked=validateOptics({...o,notes:o?.note,observations:[]});
     if(!checked.sample)throw Error('observation');
+    if(o.ruler!==undefined)rulerLength(checked.lens,o.ruler);
     return {sample:checked.sample,lens:checked.lens,focus:checked.focus,light:checked.light,
-      x:checked.x,y:checked.y,note:checked.notes};
+      x:checked.x,y:checked.y,note:checked.notes,...(o.ruler?{ruler:o.ruler.map(p=>p.slice())}:{})};
   });
   return {sample,lens,focus,light,x,y,notes,observations};
 }

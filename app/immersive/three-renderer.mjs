@@ -165,7 +165,7 @@ export function disposeDetached(){
  for(const [canvas,r] of instances)if(!canvas.isConnected)dispose(canvas,r);
 }
 if(typeof window!=='undefined')window.addEventListener('hashchange',()=>setTimeout(disposeDetached,250));
-export function renderThree(canvas,ctx,out,view,lamp){
+export function renderThree(canvas,ctx,out,view,lamp,moving=false){
  let r=instances.get(canvas);
  if(!r){try{r=create(canvas);}catch{canvas.dataset.engine="2D fallback";return false;}}
  const {renderer,scene,camera}=r;
@@ -188,7 +188,8 @@ export function renderThree(canvas,ctx,out,view,lamp){
   r.lamp=lamp.join(',');r.sun.position.set(lamp[0]*9,lamp[1]*9,lamp[2]*9);renderer.shadowMap.needsUpdate=true;
  }
  const tier=Number(canvas.dataset.quality??2);
- renderer.transmissionResolutionScale=[.40,.56,.70,1][tier];
+ // Keep High and Medium continuous on orbit; restore the full target on release.
+ renderer.transmissionResolutionScale=(moving?[.34,.42,.52,1]:[.40,.56,.70,1])[tier];
  if(updateBenchGeometry(r.dynamic,r.geometry,out,tier))renderer.shadowMap.needsUpdate=true;
  const keys=new Set();
  for(const item of out.assets??[]){
@@ -220,9 +221,14 @@ export function renderThree(canvas,ctx,out,view,lamp){
    },undefined,error=>{r.failures.push(item.id+': '+error.message);canvas.dispatchEvent(new Event('assetready'));});
   }
   if(model.root){
+   if(!model.root.visible){model.root.visible=true;renderer.shadowMap.needsUpdate=true;}
    if(!model.root.position.equals(r.transform.fromArray(item.at)))renderer.shadowMap.needsUpdate=true;
    model.root.position.copy(r.transform);
-   model.root.rotation.set(0,item.yaw??0,item.tilt??0);
+   const yaw=item.yaw??0,tilt=item.tilt??0;
+   if(model.root.rotation.y!==yaw||model.root.rotation.z!==tilt){
+    model.root.rotation.set(0,yaw,tilt);
+    renderer.shadowMap.needsUpdate=true;
+   }
    updateDisplay(model.display,item.display);
    for(const [key,part] of model.parts){
     const angle=item.parts?.[key]??0,axis=key==='spinLid'?'x':'y';

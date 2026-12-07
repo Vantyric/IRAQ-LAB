@@ -1,3 +1,5 @@
+import {projectLimit,verifyBoardProject} from './immersive/board-projects.mjs';
+import {validateAnalysis} from './immersive/analytical.mjs';
 import {validateOptics,validateSpin} from './immersive/bench-instruments.mjs';
 import {modelById} from './catalog/index.mjs';
 import {compile,run} from './engine.mjs';
@@ -52,8 +54,15 @@ export function checkBackup(data) {
   if(data.immersive!==undefined){
     if(!record(data.immersive))throw new Error('Invalid immersive session.');
     if(data.immersive.science!==undefined)output.immersive.science=verifyScience(data.immersive.science);
+    if(data.immersive.analysis!==undefined)output.immersive.analysis=validateAnalysis(data.immersive.analysis);
     if(data.immersive.optics!==undefined)output.immersive.optics=validateOptics(data.immersive.optics);
     if(data.immersive.spin!==undefined)output.immersive.spin=validateSpin(data.immersive.spin);
+    if(data.immersive.boardProjects!==undefined){
+      if(!Array.isArray(data.immersive.boardProjects)||data.immersive.boardProjects.length>projectLimit)throw Error('board projects');
+      const boards=data.immersive.boardProjects.map(verifyBoardProject);
+      if(new Set(boards.map(p=>p.id)).size!==boards.length)throw Error('duplicate board project');
+      output.immersive.boardProjects=boards;
+    }
     if(data.immersive.circuit!==undefined)output.immersive.circuit=verifyBreadboard(data.immersive.circuit);
   }
   if(data.circuits!==undefined){

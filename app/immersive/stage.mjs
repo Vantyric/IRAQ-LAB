@@ -47,7 +47,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     const start=performance.now();
     if(!context){canvas.hidden=true;hint.textContent=lang('استخدم أزرار الأدوات والمواقع أدناه.','Use the tools and locations below.');return;}
     const out=cached??=scene({hot,hand,drag:drag?.active&&drag.id!=='pan'&&!drag.adjust?{id:drag.id,at:drag.at,delta:drag.delta}:null});
-    points=showFlat?flat(out):drawSpace(canvas,out,options,position,hot,focus);
+    points=showFlat?flat(out):drawSpace(canvas,out,{...options,moving:drag?.active&&drag.id==='pan'},position,hot,focus);
     measurements.push(performance.now()-start);
     if(measurements.length>90)measurements.shift();
     frame++;
@@ -96,10 +96,10 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
     }
     if(drag?.active&&drag.id==='pan'){render();return;}
     const item=pick(x,y,hit=>hit.id!==drag?.id&&(!drag?.active||targetFor(drag.id,hit.id)));
-    if(drag?.active||hot!==item?.id){
-      const rebuild=drag?.id!=='pan';
-      if(rebuild){hot=item?.id??null;hint.textContent=describe?.(drag?.id??hot)??initialHint;}
-      render(rebuild);
+    if(drag?.active||hot!==(item?.id??null)){
+      const recolor=id==='circuit'&&(item?.kind==='hole'||hot&&points.some(p=>p.id===hot&&p.kind==='hole'));
+      hot=item?.id??null;hint.textContent=describe?.(drag?.id??hot)??initialHint;
+      render(Boolean(recolor||drag?.active&&!drag.adjust));
     }
   });
   canvas.addEventListener('pointerup',event=>{
@@ -114,7 +114,7 @@ export function createStage({id,title,scene,onClick,onDrop,canDrag,targetFor,red
       const item=pick(x,y)??current.item;
       if(item)onClick(item.id,item);
     }
-    render(true);
+    render(current.id!=='pan');
   });
   function floatOffset(id){return id==='pipette'?8:0;}
   canvas.addEventListener('dragover',event=>{

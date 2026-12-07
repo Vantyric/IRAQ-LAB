@@ -7,3 +7,6 @@
 
 /dist-immersive/
 *.blend1
+
+# Owner-supplied visual reference files stay local.
+docs/visual-references/incoming/

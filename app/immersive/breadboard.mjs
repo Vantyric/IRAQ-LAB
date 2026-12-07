@@ -1,3 +1,4 @@
+import {solveNonlinearDC,isDiode,isSemiconductor,isTransistor} from './nonlinear-dc.mjs';
 import {signalSettings,harmonics,traceMetrics} from './signals.mjs';
 import {measureNetwork,traceNetwork,sweepNetwork} from '../omega/network.mjs';
 
@@ -7,10 +8,10 @@ export const letters=['P','N','A','B','C','D','E','F','G','H','I','J','U','V'];
 export const holes=letters.flatMap(row=>Array.from({length:'PNUV'.includes(row)?50:columns},(_,i)=>row+(i+1)));
 const holeSet=new Set(holes);
 export {frequencies,waveforms,defaultSignal} from './signals.mjs';
-const presets={RV:[100,220,330,1000,2000,4700,10000],D:[.7],Z:[3.3,4.7,5.1],L:[.01,.05,.1],R:[100,220,330,1000,2000,4700,10000],C:[1e-6,10e-6,100e-6],LED:[1],S:[1],W:[1]};
+const presets={RV:[100,220,330,1000,2000,4700,10000],D:[.7],SD:[.25,.3,.4],PD:[0,.1,.5,1],NM:[1,2,3],NB:[50,100,150],Z:[3.3,4.7,5.1],L:[.01,.05,.1],R:[100,220,330,1000,2000,4700,10000],C:[1e-6,10e-6,100e-6],LED:[1],S:[1],W:[1]};
 const label=(ar,en)=>[ar,en];
 export const components={W:label('سلك توصيل','Jumper wire'),R:label('مقاومة','Resistor'),C:label('مكثّف','Capacitor'),
-  RV:label('مقاومة متغيرة','Variable resistor'),D:label('ثنائي','Diode'),Z:label('زينر','Zener diode'),L:label('ملف حث','Inductor'),LED:label('صمام LED','LED'),S:label('مفتاح','Switch')};
+  RV:label('مقاومة متغيرة','Variable resistor'),D:label('ثنائي','Diode'),Z:label('زينر','Zener diode'),SD:label('ثنائي شوتكي','Schottky diode'),PD:label('ثنائي ضوئي','Photodiode'),NM:label('ترانزستور NMOS','NMOS transistor'),NB:label('ترانزستور NPN','NPN transistor'),L:label('ملف حث','Inductor'),LED:label('صمام LED','LED'),S:label('مفتاح','Switch')};
 export const circuitErrors={
   live:label('أطفئ المصدر قبل تغيير التوصيلات.','Turn off the supply before changing connections.'),
   sameGroup:label('طرفا القطعة على الشريط الموصل نفسه. انقل أحدهما إلى مجموعة ثانية.','Both leads sit on the same connected strip. Move one lead to another group.'),
@@ -28,6 +29,8 @@ export const circuitErrors={
   limit:label('وصلت إلى حد العناصر على اللوحة.','The component limit has been reached.'),
   return:label('اربط مرجع المولّد V مع مرجع مصدر DC عند N لتشغيل المصدرين.','Link generator V to DC reference N to combine the sources.'),
   singular:label('وصلات المصادر أو العقد لا تعطي حلاً فريداً. افصل القصر أو أصلح المرجع.','The source connections do not have a unique solution. Clear shorts and repair the reference.'),
+  transistorRef:label('اربط المصدر أو الباعث بسكة N. اربط طرف التحكم بالسكتين مباشرة أو عبر مقاومة.','Connect source or emitter to N. Reference the control lead to a rail directly or through resistors.'),
+  convergence:label('تعذّر الوصول إلى نقطة تشغيل مستقرة. افحص المسار والمرجع.','The solver could not find a stable operating point. Check the return and connections.'),
   unsupported:label('هذه التركيبة خارج حدود النموذج. راجع التوصيلات.','This configuration falls outside the model. Check the wiring.')
 };
 export const challenges={
@@ -52,6 +55,8 @@ export const circuitStart=(task='led',template=false)=>({
  parts:template?challengeParts[task]():[],errors:[],readings:[]
 });
 export const valuesFor=type=>presets[type]??[];
+export const terminalNames=type=>type==='NM'?['D','S','G']:type==='NB'?['C','E','B']:null;
+const terminals=part=>part.c===undefined?[part.a,part.b]:[part.a,part.b,part.c];
 export function group(hole){const [row,col]=[hole[0],hole.slice(1)];return ['P','N','U','V'].includes(row)?row:('ABCDE'.includes(row)?'upper':'lower')+col;}
 
 function topology(parts,steady=false){
@@ -80,8 +85,8 @@ function mapNetwork(branches,ground){
   const net=branches.filter(p=>p.a!==p.b).map(p=>({...p,a:assign(p.a),b:assign(p.b)}));
   return {net,ids};
 }
-function reactiveBranches(s,net){return s.parts.filter(p=>['R','RV','C','L','LED','D','Z'].includes(p.type)).map(p=>({
-  ...p,type:p.type==='RV'?'R':p.type,a:net.node(p.a),b:net.node(p.b)
+function reactiveBranches(s,net){return s.parts.filter(p=>['R','RV','C','L'].includes(p.type)||isSemiconductor(p.type)).map(p=>({
+  ...p,type:p.type==='RV'?'R':p.type,a:net.node(p.a),b:net.node(p.b),...(p.c?{c:net.node(p.c)}:{})
 }));}
 function meters(s,net){
   const a=s.probe.red?net.node(s.probe.red):null,b=s.probe.black?net.node(s.probe.black):null;
@@ -104,45 +109,34 @@ function solvePowered(s,net,parts){
   const {a,b}=meters(s,net);
   const front={id:'supply',type:'V',a:net.pos,b:net.neg,value:s.voltage};
   const resistors=parts.filter(p=>p.type==='R');
-  const diodes=parts.filter(p=>['LED','D','Z'].includes(p.type)&&p.a!==p.b);
+  const diodes=parts.filter(p=>isDiode(p.type)&&p.a!==p.b);
   if(s.meter==='A'&&a!==null&&b!==null&&a!==b)resistors.push({id:'meter',type:'R',a,b,value:.5});
-  let solution,network,active=[];
-  if(diodes.length&&resistors.length>15)return {fault:'unsupported'};
-  const combinations=diodes.reduce((count,p)=>count*(p.type==='Z'?3:2),1);
-  for(let choices=0;choices<combinations;choices++){
-    let remaining=choices;
-    const modes=diodes.map(p=>{
-      const count=p.type==='Z'?3:2,mode=remaining%count;remaining=Math.floor(remaining/count);
-      if(!mode)return null;
-      const forward=p.type==='LED'?1.9:.7;
-      return {p,reverse:mode===2,threshold:mode===2?p.value:forward,slope:p.type==='LED'?20:p.type==='Z'?15:10};
-    });
-    active=modes.filter(Boolean);
-    const branches=[front,...resistors,...active.flatMap(({p,reverse,threshold,slope})=>[
-      {id:'forward'+p.id,type:'V',a:reverse?p.b:p.a,b:'diode'+p.id,value:threshold},
-      {id:'slope'+p.id,type:'R',a:'diode'+p.id,b:reverse?p.a:p.b,value:slope}
-    ])];
+  let get,load,conducting={};
+  const transistor=parts.find(p=>isTransistor(p.type));
+  if(diodes.length||transistor){
+    if(resistors.length>15)return {fault:'unsupported'};
+    const resistiveCluster=connected([front,...resistors],net.neg);
+    if(transistor&&(!resistiveCluster.has(transistor.c)||transistor.b!==net.neg||!resistiveCluster.has(transistor.a)))return {fault:'transistorRef'};
+    const branches=[...resistors,...diodes].filter(p=>p.a!==p.b);
+    const cluster=connected([front,...branches],net.neg);
+    const wired=branches.filter(p=>cluster.has(p.a)&&cluster.has(p.b));
+    if(transistor)wired.push(transistor);
+    const solved=solveNonlinearDC(wired,net.pos,net.neg,s.voltage);
+    const referenced=connected([front,...solved.readings.filter(row=>Math.abs(row.conduction)>1e-11).map(row=>row.part)],net.neg);
+    get=node=>referenced.has(node)?solved.volts.get(node):undefined;
+    load=solved.load;
+    conducting=Object.fromEntries(solved.readings.filter(row=>isSemiconductor(row.part.type)&&Math.abs(row.current)>1e-12)
+      .map(row=>[row.part.id,row.current]));
+  }else{
+    const branches=[front,...resistors];
     const cluster=connected(branches,net.neg);
-    network=mapNetwork(branches.filter(p=>cluster.has(p.a)&&cluster.has(p.b)),net.neg);
-    solution=measureNetwork(network.net,{benchDC:diodes.length===0});
-    const potential=node=>solution.volts.get(network.ids.get(node))?.[0];
-    const correct=diodes.every((p,index)=>{
-      const va=potential(p.a),vb=potential(p.b);
-      if(modes[index])return (solution.readings.find(row=>row.id==='slope'+p.id)?.current[0]??0)>1e-9;
-      if(va===undefined||vb===undefined)return true;
-      const forward=p.type==='LED'?1.9:.7;
-      return va-vb<=forward+1e-6&&(p.type!=='Z'||vb-va<=p.value+1e-6);
-    });
-    if(correct)break;
-    solution=null;
+    const {net:lines,ids}=mapNetwork(branches.filter(p=>cluster.has(p.a)&&cluster.has(p.b)),net.neg);
+    const solved=measureNetwork(lines,{benchDC:true});
+    get=node=>solved.volts.get(ids.get(node))?.[0];
+    load=-solved.readings[0].current[0];
   }
-  if(!solution)return {fault:'unsupported'};
-  const get=node=>solution.volts.get(network.ids.get(node))?.[0];
-  const load=-solution.readings.find(row=>row.id==='supply').current[0];
-  if(load>(s.currentLimit??.05))return {fault:'overcurrent'};
-  const conducting=Object.fromEntries(active.map(({p,reverse})=>[p.id,(reverse?-1:1)*
-    solution.readings.find(row=>row.id==='slope'+p.id).current[0]]));
-  const lamps=Object.fromEntries(active.filter(({p})=>p.type==='LED').map(({p})=>[p.id,conducting[p.id]]));
+  if(Math.abs(load)>(s.currentLimit??.05))return {fault:'overcurrent'};
+  const lamps=Object.fromEntries(diodes.filter(p=>p.type==='LED'&&conducting[p.id]).map(p=>[p.id,conducting[p.id]]));
   const reversed=diodes.some(p=>p.type==='LED'&&get(p.a)!==undefined&&get(p.b)!==undefined&&get(p.a)<get(p.b));
   const meter=a===null||b===null||s.probe.red===s.probe.black?{fault:'probes'}:
     a===b?{value:0,unit:s.meter==='A'?'A':'V'}:
@@ -155,7 +149,7 @@ function scope(s,net,parts){
   if(net.pos===net.neg)return {fault:'short'};
   const {a,b}=meters(s,net);
   if(a===null||b===null||a===b)return {fault:'probes'};
-  if(parts.some(p=>['LED','D','Z'].includes(p.type))||!parts.some(p=>p.type==='C'||p.type==='L'))return {fault:'scope'};
+  if(parts.some(p=>isSemiconductor(p.type))||!parts.some(p=>p.type==='C'||p.type==='L'))return {fault:'scope'};
   const branches=[{id:'supply',type:'V',a:net.pos,b:net.neg,value:s.voltage},...parts];
   const cluster=connected(branches,net.neg);
   if(!cluster.has(a)||!cluster.has(b))return {fault:'open'};
@@ -183,7 +177,7 @@ function periodic(s){
   if(pos===ground||s.power&&net.pos===net.neg)return fault('short');
   if(s.power&&settings.output==='aux'&&net.neg!==ground)return fault('return');
   if(s.power&&pos===net.pos)return fault('short');
-  if(parts.some(p=>['LED','D','Z'].includes(p.type)))return fault('unsupported');
+  if(parts.some(p=>isSemiconductor(p.type)))return fault('unsupported');
   const {a,b}=meters(s,net);
   if(s.meter==='A'&&a!==null&&b!==null&&a!==b)parts.push({id:'meter',type:'R',a,b,value:.5});
   const source={id:'generator',type:'V',a:pos,b:ground,value:1};
@@ -234,10 +228,10 @@ function inspectChannel(s){
   try{
     if(s.signal?.enabled)return periodic(s);
     const powered=s.power?solvePowered(s,net,parts):{load:0,lamps:{},meter:{fault:'power'}};
-    if(['short','overcurrent','unsupported'].includes(powered.fault))return {...powered,meter:{fault:powered.fault},lamps:{}};
+    if(['short','overcurrent','unsupported','convergence','transistorRef'].includes(powered.fault))return {...powered,meter:{fault:powered.fault},lamps:{}};
     const meter=s.meter==='Ω'?ohms(s,net,parts):s.meter==='scope'?trace(s):powered.meter;
     return {...powered,meter};
-  }catch(error){const fault=error.message==='singular'?'singular':'unsupported';return {fault,meter:{fault},lamps:{}};}
+  }catch(error){const fault=['singular','convergence'].includes(error.message)?error.message:'unsupported';return {fault,meter:{fault},lamps:{}};}
 }
 export function inspectCircuit(s){
   const primary=inspectChannel(s);
@@ -253,7 +247,7 @@ export function boardSchematic(s){
     if(!groups.has(root))groups.set(root,[]);
     groups.get(root).push(hole);
   }
-  const components=s.parts.filter(p=>p.type!=='W').map(p=>({id:p.id,type:p.type,a:net.node(p.a),b:net.node(p.b),value:p.value}));
+  const components=s.parts.filter(p=>p.type!=='W').map(p=>({id:p.id,type:p.type,a:net.node(p.a),b:net.node(p.b),...(p.c?{c:net.node(p.c)}:{}),value:p.value}));
   return {components,groups,dc:[net.pos,net.neg],ac:s.signal?.output==='aux'?[net.auxPos,net.auxNeg]:[net.pos,net.neg]};
 }
 export function circuitStep(s,result=inspectCircuit(s)){
@@ -285,28 +279,29 @@ export function applyCircuit(previous,action){
   if(['place','remove','flip','move'].includes(action.kind)&&(s.power||s.signal?.enabled))return reject('live');
   switch(action.kind){
     case 'place':{
-      const {type,a,b,value}=action;
-      if(!Object.hasOwn(presets,type)||!presets[type].includes(value)||!holeSet.has(a)||!holeSet.has(b))return reject('unsupported');
-      if(a===b)return reject('same');
-      if(s.parts.some(p=>p.a===a||p.b===a||p.a===b||p.b===b))return reject('occupied');
-      if(s.parts.filter(p=>(p.type==='W')===(type==='W')).length>=(type==='W'?boardLimits.W:boardLimits.parts)||type==='LED'&&s.parts.filter(p=>p.type==='LED').length>=3||['D','Z','LED'].includes(type)&&s.parts.filter(p=>['D','Z','LED'].includes(p.type)).length>=4)return reject('limit');
+      const {type,a,b,c,value}=action;
+      const multi=isTransistor(type),pins=multi?[a,b,c]:[a,b];
+      if(!Object.hasOwn(presets,type)||!presets[type].includes(value)||!pins.every(h=>holeSet.has(h)))return reject('unsupported');
+      if(new Set(pins).size!==pins.length)return reject('same');
+      if(s.parts.some(p=>terminals(p).some(h=>pins.includes(h))))return reject('occupied');
+      if(s.parts.filter(p=>(p.type==='W')===(type==='W')).length>=(type==='W'?boardLimits.W:boardLimits.parts)||type==='LED'&&s.parts.filter(p=>p.type==='LED').length>=3||isSemiconductor(type)&&s.parts.filter(p=>isSemiconductor(p.type)).length>=4||multi&&s.parts.some(p=>isTransistor(p.type)))return reject('limit');
       let index=1;while(s.parts.some(p=>p.id===type.toLowerCase()+index))index++;
-      s.parts.push(pin(type.toLowerCase()+index,type,a,b,value));
-      if(type!=='W'&&group(a)===group(b))return reject('sameGroup');
+      s.parts.push({...pin(type.toLowerCase()+index,type,a,b,value),...(multi?{c}:{})});
+      if(type!=='W'&&new Set(pins.map(group)).size!==pins.length)return reject('sameGroup');
       break;
     }
     case 'move':{
       const p=s.parts.find(part=>part.id===action.id),end=action.end;
-      if(!p||!['a','b'].includes(end)||!holeSet.has(action.hole))return reject('unsupported');
-      if(p[end==='a'?'b':'a']===action.hole)return reject('same');
-      if(s.parts.some(other=>other!==p&&(other.a===action.hole||other.b===action.hole)))return reject('occupied');
+      if(!p||!(p.c===undefined?['a','b']:['a','b','c']).includes(end)||!holeSet.has(action.hole))return reject('unsupported');
+      if(terminals(p).some(h=>h===action.hole&&p[end]!==h))return reject('same');
+      if(s.parts.some(other=>other!==p&&terminals(other).includes(action.hole)))return reject('occupied');
       p[end]=action.hole;
-      if(p.type!=='W'&&group(p.a)===group(p.b))return reject('sameGroup');
+      if(p.type!=='W'&&new Set(terminals(p).map(group)).size!==terminals(p).length)return reject('sameGroup');
       break;
     }
     case 'adjust-part':{
-      const part=s.parts.find(p=>p.id===action.id&&p.type==='RV');
-      if(!part||!presets.RV.includes(action.value))return reject('unsupported');
+      const part=s.parts.find(p=>p.id===action.id&&['RV','SD','PD','Z','NM','NB'].includes(p.type));
+      if(!part||!presets[part.type].includes(action.value))return reject('unsupported');
       part.value=action.value;break;
     }
     case 'bend':{
@@ -354,7 +349,7 @@ export function applyCircuit(previous,action){
     default:return reject('unsupported');
   }
   const status=inspectCircuit(s);
-  if(['short','overcurrent','reversed','return','singular'].includes(status.fault))return reject(status.fault);
+  if(['short','overcurrent','reversed','return','singular','convergence'].includes(status.fault))return reject(status.fault);
   return {state:s};
 }
 export function verifyBreadboard(s){
@@ -366,15 +361,15 @@ export function verifyBreadboard(s){
   const signal=s.signal?{...signalSettings(s.signal),enabled:false}:null;
   if(s.currentLimit!==undefined&&![.01,.025,.05].includes(s.currentLimit))throw Error('current limit');
   if(s.probeB&&![s.probeB.red,s.probeB.black].every(x=>x===null||holeSet.has(x)))throw Error('probe B');
-  if(s.parts.filter(p=>['D','Z','LED'].includes(p?.type)).length>4)throw Error('semiconductor count');
+  if(s.parts.filter(p=>isSemiconductor(p?.type)).length>4||s.parts.filter(p=>isTransistor(p?.type)).length>1)throw Error('semiconductor count');
   const used=new Set(),ids=new Set();
   const parts=s.parts.map(p=>{
     if(!p||typeof p.id!=='string'||!/^[a-z]{1,3}[1-9][0-9]{0,2}$/.test(p.id)||ids.has(p.id)||!Object.hasOwn(presets,p.type)||
-      !presets[p.type].includes(p.value)||typeof p.closed!=='boolean'||p.a===p.b||
-      ![p.a,p.b].every(x=>holeSet.has(x)&&!used.has(x)))throw new Error('part');
+      !presets[p.type].includes(p.value)||typeof p.closed!=='boolean'||isTransistor(p.type)!==(p.c!==undefined)||
+      new Set(terminals(p)).size!==terminals(p).length||!terminals(p).every(x=>holeSet.has(x)&&!used.has(x)))throw new Error('part');
     if(p.bend!==undefined&&(p.type!=='W'||!Number.isFinite(p.bend)||p.bend<.12||p.bend>1.5))throw new Error('wire bend');
-    used.add(p.a);used.add(p.b);ids.add(p.id);
-    return {id:p.id,type:p.type,a:p.a,b:p.b,value:p.value,closed:p.closed,...(p.bend===undefined?{}:{bend:p.bend})};
+    for(const h of terminals(p))used.add(h);ids.add(p.id);
+    return {id:p.id,type:p.type,a:p.a,b:p.b,value:p.value,closed:p.closed,...(p.c?{c:p.c}:{}),...(p.bend===undefined?{}:{bend:p.bend})};
   });
   const readings=s.readings.map(row=>{
     if(!row||!Number.isFinite(row.value)||Math.abs(row.value)>1e6||!['V','A','Ω'].includes(row.unit)||
