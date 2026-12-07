@@ -41,8 +41,18 @@ let canvas,view,qualityTier='2';
 async function enter(id,count){
   await page.goto(origin+'/#immersive/'+id);
   canvas=page.getByTestId(id+'-scene');
-  await canvas.waitFor();
-  await page.waitForFunction(({id,count})=>JSON.parse(document.querySelector('[data-testid="'+id+'-scene"]')?.dataset.renderInfo||'{}').loaded>=count,{id,count});
+  try{
+    await canvas.waitFor();
+    await page.waitForFunction(({id,count})=>JSON.parse(document.querySelector('[data-testid="'+id+'-scene"]')?.dataset.renderInfo||'{}').loaded>=count,{id,count});
+  }catch(error){
+    const rendered=await page.evaluate(()=>({
+      location:location.hash,title:document.querySelector('h1')?.textContent,
+      scene:document.querySelector('.im-canvas')?.dataset.engine,
+      assets:document.querySelector('.im-canvas')?.dataset.renderInfo
+    })).catch(()=>null);
+    console.error('scene did not load',id,JSON.stringify({rendered,errors}));
+    throw error;
+  }
   view={yaw:.28,pitch:.59,zoom:1,target:[0,.48,0],...views[id]};
   if(soak)await quality().selectOption(qualityTier);
 }
@@ -236,13 +246,24 @@ try{
     const rounds=[['volumetric',()=>volumetric(true)],['optics',microscope],['centrifuge',centrifuge],
       ['NMOS',()=>circuit('nmos')],['NPN',()=>circuit('npn')],['photo',()=>circuit('light')],
       ['Schottky',()=>circuit('schottky')],['dense',dense],['wet',wetBench]];
-    let i=0;
+    let i=0,lastObservation=Date.now(),observedSeconds=0;
     do{
       qualityTier=String(Math.floor(i/rounds.length)%4);
-      const [name,test]=rounds[i%rounds.length];await test();
+      const [name,test]=rounds[i%rounds.length];
+      try{await test();}
+      catch(error){
+        console.error('round interrupted',i+1,name,Date.now()-lastObservation,'ms since previous observation');
+        throw error;
+      }
+      const now=Date.now();
+      assert.ok(now-lastObservation<15000,'Continuous run interrupted by a gap of '+(now-lastObservation)+' ms');
+      lastObservation=now;
       const info={...await stats(),quality:Number(qualityTier)};assert.deepEqual(info.errors,[]);
-      console.log('soak',++i,name,Math.floor((performance.now()-start)/1000),JSON.stringify(info));
-    }while(performance.now()-start<soak*1000);
+      observedSeconds=Math.floor((performance.now()-start)/1000);
+      console.log('soak',++i,name,observedSeconds,JSON.stringify(info));
+      await page.waitForTimeout(160);
+    }while(observedSeconds<soak);
+    console.log('continuous observation gaps below 15000 ms');
   }
   console.log('pageErrors',JSON.stringify(errors));
   assert.deepEqual(errors,[]);

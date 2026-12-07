@@ -20,7 +20,8 @@ const sceneQuality=Object.fromEntries([...new Set(steps.map(r=>r.station))].map(
 const pageErrors=lines.includes('pageErrors []')?0:null;
 const contextRecovery=lines.includes('context recovery true');
 const firstVisitOffline=lines.includes('first offline visit with all four 3D scenes');
-const completed=elapsedSeconds>=3600&&renderErrors===0&&pageErrors===0&&contextRecovery&&firstVisitOffline&&
+const continuous=lines.includes('continuous observation gaps below 15000 ms');
+const completed=continuous&&elapsedSeconds>=3600&&renderErrors===0&&pageErrors===0&&contextRecovery&&firstVisitOffline&&
   Object.keys(sceneQuality).length===9&&Object.values(sceneQuality).every(qualities=>qualities.join()=== '0,1,2,3')&&
   lines.includes('chromium V9 interactions complete');
 const summarize=key=>{
@@ -29,4 +30,4 @@ const summarize=key=>{
     p95:values[Math.floor(values.length*.95)],max:values.at(-1)};
 };
 console.log(JSON.stringify({sha,elapsedSeconds,rounds:steps.length,completed,renderErrors,pageErrors,contextRecovery,
-  firstVisitOffline,sceneQuality,cpuMs:summarize('cpuMs'),jsHeapMiB:summarize('jsHeapMiB')},null,2));
+  firstVisitOffline,continuous,sceneQuality,cpuMs:summarize('cpuMs'),jsHeapMiB:summarize('jsHeapMiB')},null,2));
