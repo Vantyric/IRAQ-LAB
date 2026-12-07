@@ -33,7 +33,7 @@ npm run build
 npm start
 ```
 
-تتحقق اختبارات Node من سلامة النماذج والتعريفات وحفظ الجلسات. يختبر `scripts/v9-browser.mjs` أجهزة V9 من المشهد. يستعمل `scripts/v9-mobile.mjs` Playwright وaxe للاختبار المحلي. أدوات الاختبار الخارجية Playwright وaxe تحتاج تثبيتاً أو مساراً محلياً. يمكن تحديد `IRAQ_LAB_PLAYWRIGHT` و`IRAQ_LAB_AXE` و`IRAQ_LAB_BROWSER_PATH` و`IRAQ_LAB_ORIGIN`. ضع `IRAQ_LAB_SOAK_SECONDS=3600` لحالة التحمل. يستخدم `IRAQ_LAB_EVIDENCE` لاختيار مجلد الأدلة.
+تتحقق اختبارات Node من سلامة النماذج والتعريفات وحفظ الجلسات. يختبر `scripts/v9-browser.mjs` أجهزة V9 من المشهد. يستعمل `scripts/v9-mobile.mjs` Playwright وaxe للاختبار المحلي. يقيس `scripts/v9-memory.mjs` الذاكرة أثناء التنقل داخل الصفحة، ويختبر `scripts/v9-long-science.mjs` دورة طرد كاملة. أدوات الاختبار الخارجية Playwright وaxe تحتاج تثبيتاً أو مساراً محلياً. يمكن تحديد `IRAQ_LAB_PLAYWRIGHT` و`IRAQ_LAB_AXE` و`IRAQ_LAB_BROWSER_PATH` و`IRAQ_LAB_ORIGIN`. ضع `IRAQ_LAB_SOAK_SECONDS=3600` لحالة التحمل. يستخدم `IRAQ_LAB_EVIDENCE` لاختيار مجلد الأدلة.
 
 تعيد `node scripts/export-assets.mjs` التصدير من سكربتات Blender. استخدم `BLENDER_BIN` إذا كان تثبيت Blender خارج PATH. يمكن تحرير ملفات `.blend` الموجودة في `assets/blender` وتصدير GLB مع Extras للأزرار والقطع. تتولى `app/immersive` واجهات المحطات ومحركاتها، وترتبط القراءات بالمحرك قبل الرسم.
 

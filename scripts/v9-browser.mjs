@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {camera} from '../app/immersive/space.mjs';
-import {breadboardScene,scienceLocations} from '../app/immersive/models.mjs';
+import {breadboardScene,scienceLocations,holePoint} from '../app/immersive/models.mjs';
 import {circuitStart} from '../app/immersive/breadboard.mjs';
 import {denseCircuit} from './v8-fixtures.mjs';
 
@@ -167,6 +167,22 @@ async function circuit(template,projects=false){
     await click(power);await gauge('الملتيميتر',readings[template]);
   }
 }
+async function assembleNMOS(){
+  await enter('circuit',8);
+  await btn('افرغ اللوحة').click();
+  const stock=breadboardScene(circuitStart(),{}).features;
+  await click(stock.find(f=>f.id==='stock-NM').at);
+  for(const id of ['A10','N1','P2'])await click(holePoint(id));
+  await click(stock.find(f=>f.id==='stock-R').at);
+  for(const id of ['P1','B10'])await click(holePoint(id));
+  const probe=async (name,hole)=>{
+    await drawer();await btn(name).click();await drawer();await click(holePoint(hole));
+  };
+  await probe('المجس الأحمر','E10');await probe('المجس الأسود','N2');
+  await click(power);await gauge('الملتيميتر','^0.616845$');await gauge('تيار المصدر','^13.2823$');
+  await snap('V9-wired-by-hand');
+  console.log('NMOS built from stock with all three leads placed on the board');
+}
 async function dense(webgl=false){
   await page.evaluate(async state=>{
     const {initial,storageKey}=await import('./app/storage.mjs');
@@ -212,7 +228,7 @@ try{
   if(!soak){
     await volumetric();await microscope();await centrifuge();
     for(const id of ['nmos','npn','light','schottky'])await circuit(id,id==='nmos');
-    await dense(true);
+    await assembleNMOS();await dense(true);
     if(engine==='chromium')await offline();
   }else{
     await dense(true);if(engine==='chromium')await offline();
