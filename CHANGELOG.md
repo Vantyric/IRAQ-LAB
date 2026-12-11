@@ -1,5 +1,11 @@
 # التغييرات
 
+## 9.0.0-preview.2
+
+- Public GitHub Pages deployment and a runnable release archive.
+- Bilingual setup, usage, contribution and recovery docs, plus MIT and third-party notices.
+- Scope-specific offline cache and a published asset integrity manifest.
+
 ## 9.0.0-preview.1
 
 - أضيفت المعايرة والترشيح بإجراءات مباشرة على محطة Blender، مع تسجيل الحجم وpH والكتلة.

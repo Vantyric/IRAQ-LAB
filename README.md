@@ -1,54 +1,61 @@
-# IRAQ LAB — مختبر العراق
+# IRAQ LAB | مختبر العراق
 
-**اكتشف العلم. جرّب بنفسك. اصنع المستقبل.**
+[جرّب المختبر | Open the lab](https://vantyric.github.io/IRAQ-LAB/) · [الإصدارات | Releases](https://github.com/Vantyric/IRAQ-LAB/releases) · [العربية](#العربية) · [English](#english)
 
-معاينة `9.0.0-preview.1` متاحة محلياً مع 30 مختبراً و180 تجربة حسابية وكيمياء المعايرة والترشيح، ومشاريع اللوحة الإلكترونية، ومسطرة المجهر. [دليل V9](docs/V9-GUIDE.md) · [سجل المتطلبات](docs/MASTER_REQUIREMENTS_MATRIX.md) · [تقرير التحقق](docs/V9-REPORT.md)
+![محطة المعايرة والترشيح أثناء التشغيل | Volumetric and filtration bench in use](docs/screenshots/volumetric.png)
 
-منصة عربية وإنجليزية للتجارب التفاعلية في المتصفح. الأساس المحلي 0.1.0 جمع 25 مختبراً و150 تجربة حسابية موثقة واختبارات للوحدات والمدخلات والنتائج.
+## العربية
 
-## التشغيل
+مختبر العراق منصة علمية تعليمية بالعربية والإنجليزية. فيها 180 تجربة حسابية ضمن 30 مجالاً، ومختبرات ثلاثية الأبعاد تسمح للطالب يمسك الأداة ويركّبها ويقيس، ثم يشخّص الخطأ ويعيد التجربة.
 
-من جذر المصدر، باستخدام Node.js ‏24 أو أحدث من الفرع 24:
+| المختبر | ما تستطيع تجربته |
+| --- | --- |
+| الإلكترونيات | لوحة 830 نقطة، توصيل وأسلاك ومجسات، مصدر DC ومولّد إشارات، ملتيميتر وراسم بقناتين. تدعم النماذج التعليمية RC وRL وRLC والثنائيات وNMOS وNPN ضمن حدود موثقة |
+| الكيمياء | سكب ونقل حجمي وقياس pH وحرارة، ومعايرة وترشيح ومحاليل منظمة افتراضية |
+| المجهر والطرد المركزي | شرائح تعليمية اصطناعية مع تركيز وقياس أبعاد، ودوّار بقفل موازنة مع منحنيات فصل |
+| الكتالوج والاستوديو | نماذج حسابية، دوائر خطية وعُقد علمية، وتقارير وملفات قابلة للاستيراد والتصدير |
+
+1. افتح الموقع واختر «المختبرات» أو إحدى المحطات ثلاثية الأبعاد.
+2. ركّب الأدوات بالماوس أو استخدم خيارات لوحة المفاتيح المتاحة في لوحة المحطة. راجع رسائل التحقق عند رفض إجراء.
+3. قارن القياسات بالقيم المرجعية، واحفظ التقرير أو صدّره. النسخ الاحتياطية الشخصية تُصدّر من الإعدادات.
+
+الموقع العام يشغّل المختبرات والمحاكاة وجولات التعلم داخل المتصفح. الصفوف وحساباتها وقاعدتها SQLite، وتكامل Ollama الاختياري، تُشغَّل من الخادم المحلي المضمّن. بعد اكتمال تثبيت التخزين الأول يمكن فتح التجارب الفردية دون اتصال في المتصفحات الداعمة. [دليل الاستخدام](docs/V9-GUIDE.md) · [التجارب الـ180](docs/CATALOG.md) · [نتائج وحدود V9](docs/V9-REPORT.md)
+
+## English
+
+IRAQ LAB is a bilingual science learning platform with 180 computational experiments across 30 subject areas and hands-on 3D workbenches. Assemble circuits, pour and filter virtual liquids, measure specimens, or balance a centrifuge. Save results, export reports, and repeat an experiment with a different setup.
+
+1. Open the public lab and choose the experiment catalog or a 3D station.
+2. Move or attach an instrument, run the experiment, and read the measurements. Station panels provide keyboard alternatives.
+3. Compare the results with the documented reference range. Save your session or export a report and backup.
+
+The browser edition includes the experiments, offline cache, and individual workflows. Local classroom accounts and SQLite storage, plus optional Ollama integration, run with the included Node server. The models are educational approximations. The centrifuge and microscopy specimens are synthetic. Advanced analog instruments and digital logic on the 3D breadboard remain in development. [User and developer guide](docs/PUBLIC-GUIDE.md) · [Scientific models](docs/V9-SCIENTIFIC-VALIDATION.md) · [Known limitations](docs/MASTER_REQUIREMENTS_MATRIX.md)
+
+## التشغيل والتطوير | Run and develop
+
+Requires Node.js 24 and npm. Blender is needed only to edit or re-export the original models.
 
 ```sh
+git clone https://github.com/Vantyric/IRAQ-LAB.git
+cd IRAQ-LAB
 npm ci
+npm test
 npm run build
 npm start
 ```
 
-افتح [مختبر العراق المحلي](http://127.0.0.1:4173). يستخدم البناء إصداري Three.js وesbuild المثبتين في ملف قفل التبعيات. يمكن تغيير المنفذ بمتغير `IRAQ_LAB_PORT`. بعد اكتمال تثبيت Service Worker أول مرة يمكن تشغيل الوضع الفردي بواسطة ذاكرة PWA على المتصفحات التي تدعم Service Worker.
+[Open the local server](http://127.0.0.1:4173/). The runnable release ZIP already contains the browser build and can start with `npm start` after extraction. Individual experiments and GLB models load at the GitHub Pages project path. [دليل التطوير والاسترجاع | Development and recovery](docs/PUBLIC-GUIDE.md) · [المساهمة | Contributing](CONTRIBUTING.md) · [التحديثات | Changelog](CHANGELOG.md)
 
-## الاستخدام
+| المسار | Purpose |
+| --- | --- |
+| `app/catalog/` | Bilingual experiments, equations and reference data |
+| `app/immersive/` and `app/omega/` | 3D stations, instruments and simulation logic |
+| `assets/blender/` and `public/assets/` | Editable Blender models and shipped GLBs |
+| `scripts/` and `tests/` | Build, local server, export pipeline and validation |
+| `docs/` | Guides, evidence and scientific validation |
 
-- افتح «المختبرات» وابحث باسم التجربة أو صَفِّ النتائج حسب المستوى.
-- غيّر المدخلات وراجع المعادلة والرسم والقراءات، ثم احفظ القراءة أو أنشئ تقريراً.
-- قارن قياسات تجربة واحدة من «سجلي». اطبع التقرير أو احفظه بصيغة PDF من نافذة الطباعة، وصدّر CSV أو JSON عند الحاجة.
-- استخدم «الاستوديو» لبناء نموذج من معادلة ومتغيرات عددية، أو ابدأ بقالب. يدعم المحرر المعاينة والاستنساخ وتبادل JSON.
-- من «الإعدادات» نزّل نسخة احتياطية أو استعدها. تتبع بيانات الوضع الفردي عنوان المتصفح والمنفذ.
+![تركيب ترانزستور على لوحة التجارب | Hand-wired NMOS breadboard](docs/screenshots/electronics.png)
 
-## الصف المحلي الاختياري
+## الترخيص | License
 
-يوفر تجربة طالب ومدرّس ومدير على SQLite، ويظل الخادم مرتبطاً بـ `127.0.0.1`. استخدم معرّفات اختبار بلا أسماء شخصية عند التقييم. تُضبط كلمة مرور المدير عند إنشاء قاعدة جديدة فقط.
-
-```sh
-npm run build
-IRAQ_LAB_SCHOOL=1 IRAQ_LAB_ADMIN_PASSWORD='replace-with-a-unique-long-secret' npm start
-```
-
-الأفضل تمرير السر بآلية مدير أسرار أو قراءة مخفية من الصدفة عند التشغيل الفعلي. الحساب الابتدائي `admin`. افتح «الإعدادات» ثم «مساحة الصف المحلية». أنشئ قسماً وحسابَي مدرس وطالب ثم صفاً بإسناد المدرس. يلحق المدرس الطالب بمعرّفه، ويستطيع إسناد واجب ومراجعة نص التقرير وتقييمه. سجل الإدارة يُحفظ على الخادم. أخذ نسخة من SQLite يتطلب إيقاف الخادم أولاً ونسخ مجلد البيانات كاملاً.
-
-## الوثائق
-
-- [البنية](ARCHITECTURE.md) و[دليل المطور وإضافة تجربة](docs/DEVELOPER.md).
-- [التحقق العلمي](SCIENTIFIC_VALIDATION.md) و[سجل التحقق لكل تجربة](docs/CATALOG.md).
-- [الاختبارات](TESTING.md) و[التنفيذ](docs/EXECUTION.md) و[المقارنة](docs/BENCHMARK.md).
-- [نظام التصميم](DESIGN_SYSTEM.md) و[الخصوصية](PRIVACY.md) و[الأمان](SECURITY.md).
-- [عقد الصف المحلي](docs/API.md) و[النطاق المتبقي](ROADMAP.md) و[المساهمة](CONTRIBUTING.md).
-
-## معاينة Omega
-
-أضاف `2.0.0-preview.1` الكتالوج الموسع إلى 30 مختبراً و180 تجربة، مع خمس منصات قياس إجرائية. افتح من الواجهة استوديو الدوائر، واستوديو العُقد، والمساعد العلمي. راجع [دليل Omega](docs/OMEGA.md) و[مصفوفة المتطلبات](docs/OMEGA-MATRIX.md) للتشغيل الاختياري على الشبكة المحلية والإعدادات والحدود.
-
-## المختبرات ثلاثية الأبعاد
-
-في `3.0.0-preview.3` افتح «اختر طاولة العمل» من الرئيسية لتجارب مختبر العلوم والـbreadboard. راجع [دليل المختبرات ثلاثية الأبعاد](docs/IMMERSIVE.md) لطريقة التفاعل، حدود النماذج، والبدائل باستخدام لوحة المفاتيح.
+MIT applies to the project's original contributions to the extent rights subsist. Third-party components retain their own MIT notices. The abstract landing image was generated for the project, as documented in the asset credits. [MIT](LICENSE) · [Dependencies and asset credits](docs/DEPENDENCIES.md)
